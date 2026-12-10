@@ -4,7 +4,7 @@
 
 A free, open-source notes and checklists app for Android, part of [Plainwright](https://plainwright.app): everyday apps with no ads, no paywalls and no account.
 
-> **Status: in development.** There is no release yet. The features below are the plan for Plainwright 1.0 and may change before release.
+> **Status: in development, version 0.0.1.** There is no release yet. The features below are the plan for Plainwright 1.0 and may change before release.
 > To hear when it's out, join the list at [plainwright.app](https://plainwright.app/#join).
 
 NoteWright is for quick notes and checklists: shopping lists, ideas, phone numbers, plans. It opens fast, needs no account and keeps every note on your phone.
@@ -21,9 +21,29 @@ It's an alternative to apps like Evernote, ColorNote.
 - Home-screen widget
 - Share a note as plain text
 
-## Permissions
+## Requirements
 
-Nothing.
+Android 9 or newer. NoteWright asks for no permissions.
+
+## Build it yourself
+
+You need JDK 17 and the Android SDK (Android Studio includes both).
+The shared Plainwright code lives in the `common/` folder as a git submodule, so clone with `--recursive`:
+
+```
+git clone --recursive https://github.com/Plainwright/notewright.git
+cd notewright
+./gradlew assembleDebug
+```
+
+On Windows use `gradlew.bat assembleDebug`. The app is written to `app/build/outputs/apk/debug/`.
+If you cloned without `--recursive`, run `git submodule update --init` first.
+
+Every push and pull request is also built on GitHub Actions; the debug APK is attached to each run.
+
+## What changed
+
+See [CHANGELOG.md](CHANGELOG.md). Each version lists what was added, changed and removed.
 
 ## Guide
 
