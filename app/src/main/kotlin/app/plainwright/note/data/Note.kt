@@ -1,5 +1,6 @@
 package app.plainwright.note.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -24,4 +25,10 @@ data class Note(
     val updatedAt: Long,
     /** When the note went to the Trash, or null for a normal note. */
     val deletedAt: Long? = null,
+    /**
+     * Archived notes leave the notes list and its search but are kept. Added in database version 2; notes from
+     * version 1 get 0, so they stay normal notes. A trashed note keeps this, so restoring puts it back where it was.
+     */
+    @ColumnInfo(defaultValue = "0")
+    val archived: Boolean = false,
 )

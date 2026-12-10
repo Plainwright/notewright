@@ -3,6 +3,25 @@
 Everything added, changed or removed in NoteWright, newest first.
 Versions follow major.minor.patch. 1.0.0 will be the first public release, as part of Plainwright 1.0.
 
+## [0.0.3] - 2026-12-10
+
+### Added
+- Archive: put notes away without deleting them. Archive from the selection bar or from a note's ⋯ actions,
+  and undo straight away. Archived notes leave the notes list and its search. The Archive (⋮ menu, next to
+  Trash) opens them, takes them out of the Archive, or moves them to the Trash.
+- Back up notes: the ⋮ menu writes every note, archived and trashed ones included, into one file you choose,
+  named like `NoteWright backup 2026-12-10.json`. The file is plain JSON that any text editor can read.
+- Restore from backup: adds the notes this phone doesn't have and, for notes on both, keeps the copy that
+  changed last. Nothing on the phone is deleted. A summary says how many notes were restored, updated or
+  already up to date. Files from other apps, from a newer NoteWright or damaged files are refused with a message.
+
+### Changed
+- The notes database moves to version 2 (a new "archived" column). Notes from 0.0.2 move over unchanged.
+- Restoring a note from the Trash puts it back where it was: in your notes or in the Archive.
+
+### Permissions
+- None. Backups go through Android's own file picker, so NoteWright still needs no storage or internet access.
+
 ## [0.0.2] - 2026-12-10
 
 ### Added

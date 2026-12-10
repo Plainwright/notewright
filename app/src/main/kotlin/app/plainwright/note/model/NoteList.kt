@@ -27,10 +27,11 @@ fun Note.previewText(): String {
 }
 
 /**
- * The notes the list shows: only [color] when it's set, only matches for [query] when it isn't blank,
- * pinned notes first, then in [sort] order.
+ * The notes a list shows: the normal notes, or with [archived] the Archive; only [color] when it's set,
+ * only matches for [query] when it isn't blank; pinned notes first, then in [sort] order.
+ * Archived notes never show in the notes list or its search.
  */
-fun arrange(notes: List<Note>, sort: SortOrder, color: Int?, query: String): List<Note> {
+fun arrange(notes: List<Note>, sort: SortOrder, color: Int?, query: String, archived: Boolean = false): List<Note> {
     val q = query.trim()
     val order: Comparator<Note> = when (sort) {
         SortOrder.CHANGED -> compareByDescending { it.updatedAt }
@@ -41,6 +42,7 @@ fun arrange(notes: List<Note>, sort: SortOrder, color: Int?, query: String): Lis
             .thenByDescending { it.updatedAt }
     }
     return notes
+        .filter { it.archived == archived && it.deletedAt == null }
         .filter { color == null || it.color == color }
         .filter { q.isEmpty() || it.title.contains(q, ignoreCase = true) || it.plainText().contains(q, ignoreCase = true) }
         .sortedWith(compareByDescending<Note> { it.pinned }.then(order))

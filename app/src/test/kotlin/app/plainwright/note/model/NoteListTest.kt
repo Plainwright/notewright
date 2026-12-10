@@ -44,6 +44,18 @@ class NoteListTest {
     }
 
     @Test
+    fun archivedNotesOnlyShowInTheArchive() {
+        val withArchived = notes.map { if (it.id == "c" || it.id == "e") it.copy(archived = true) else it }
+        assertEquals(listOf("a", "b", "d"), arrange(withArchived, SortOrder.CHANGED, null, "").map { it.id })
+        // Not in search either.
+        assertEquals(emptyList<String>(), arrange(withArchived, SortOrder.CHANGED, null, "cream").map { it.id })
+        assertEquals(listOf("c", "e"), arrange(withArchived, SortOrder.CHANGED, null, "", archived = true).map { it.id })
+        // A trashed note shows in neither list.
+        val trashed = withArchived.map { if (it.id == "c") it.copy(deletedAt = 99) else it }
+        assertEquals(listOf("e"), arrange(trashed, SortOrder.CHANGED, null, "", archived = true).map { it.id })
+    }
+
+    @Test
     fun untitledNotesUseTheirFirstLine() {
         val c = notes.first { it.id == "c" }
         assertEquals("cherry pie", c.displayTitle())

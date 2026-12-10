@@ -25,6 +25,8 @@ writes its own code, uses its own icon and colours, and words things in its own 
 | In a note: back arrow on the left, actions behind **⋯** on the right | Evernote | Same. The ⋯ sheet lists colour, pin, copy, share and, last and in red, delete. |
 | Ticked checklist items get a line through them | Evernote (on by default) | Ticked items are struck through and move below the open ones. |
 | Deleted notes go to a Trash first | both | Trash keeps them 30 days; restore or delete for good. |
+| Archive notes to get them out of the way without deleting them | ColorNote | Archive from the selection bar or the ⋯ sheet; the Archive sits in the ⋮ menu next to Trash. |
+| Back up all notes to one file and restore it later | ColorNote | ⋮ menu: Back up notes and Restore from backup, through Android's own file picker. Restoring merges and never deletes. |
 | No Save button; leaving the note keeps it | both | Saves as you type. An empty note is thrown away. |
 
 ## What people put up with (leave it out)
@@ -40,5 +42,6 @@ These are the parts of those apps that NoteWright removes on purpose:
 ## Versions
 
 - **0.0.2:** notes and checklists saved on the phone, list and grid, colours, sort, search, pin, selection, Trash.
-- **Later:** archive, reminders, home-screen widget, lock with fingerprint or PIN, backup file, folders, undo and redo,
+- **0.0.3:** Archive; back up all notes to one JSON file and restore it, merging by the newer copy.
+- **Later:** reminders, home-screen widget, lock with fingerprint or PIN, folders, undo and redo,
   text formatting, import from ColorNote and Evernote backups.
