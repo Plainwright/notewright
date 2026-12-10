@@ -7,15 +7,33 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.lifecycle.viewmodel.compose.viewModel
 import app.plainwright.common.about.AboutPlainwrightScreen
 import app.plainwright.common.theme.PlainwrightColors
 import app.plainwright.common.theme.PlainwrightTheme
+import app.plainwright.note.data.NoteKind
+import app.plainwright.note.ui.EditorScreen
+import app.plainwright.note.ui.EditorViewModel
+import app.plainwright.note.ui.HomeMessage
+import app.plainwright.note.ui.NotesHomeScreen
+import app.plainwright.note.ui.NotesViewModel
+import app.plainwright.note.ui.TrashScreen
+import java.util.UUID
 
 /** NoteWright's colour: green, with ink text on top of it. */
 val NoteGreen = Color(0xFF65A30D)
+
+/** Where the app is: the list, the Trash, About, or one note ("note/<id>/<kind for a new note>"). */
+private object Routes {
+    const val HOME = "home"
+    const val TRASH = "trash"
+    const val ABOUT = "about"
+    fun note(id: String, kind: NoteKind) = "note/$id/${kind.name}"
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -23,17 +41,45 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             PlainwrightTheme(accent = NoteGreen, onAccent = PlainwrightColors.Ink) {
-                var showAbout by rememberSaveable { mutableStateOf(false) }
-                if (showAbout) {
-                    BackHandler { showAbout = false }
-                    AboutPlainwrightScreen(
-                        appName = getString(R.string.app_name),
-                        versionName = BuildConfig.VERSION_NAME,
-                        repo = "notewright",
-                        onBack = { showAbout = false },
+                val notes: NotesViewModel = viewModel()
+                val editor: EditorViewModel = viewModel()
+                var route by rememberSaveable { mutableStateOf(Routes.HOME) }
+                var message by remember { mutableStateOf<HomeMessage?>(null) }
+
+                when {
+                    route == Routes.TRASH -> TrashScreen(vm = notes, onBack = { route = Routes.HOME })
+                    route == Routes.ABOUT -> {
+                        BackHandler { route = Routes.HOME }
+                        AboutPlainwrightScreen(
+                            appName = getString(R.string.app_name),
+                            versionName = BuildConfig.VERSION_NAME,
+                            repo = "notewright",
+                            onBack = { route = Routes.HOME },
+                        )
+                    }
+                    route.startsWith("note/") -> {
+                        val (_, id, kind) = route.split('/')
+                        EditorScreen(
+                            noteId = id,
+                            newKind = NoteKind.valueOf(kind),
+                            vm = editor,
+                            onClose = { route = Routes.HOME },
+                            onEmptyTrashed = { trashedId -> message = HomeMessage(setOf(trashedId), emptyNote = true) },
+                            onTrashed = { trashedId ->
+                                message = HomeMessage(setOf(trashedId))
+                                route = Routes.HOME
+                            },
+                        )
+                    }
+                    else -> NotesHomeScreen(
+                        vm = notes,
+                        message = message,
+                        onMessageShown = { message = null },
+                        onOpen = { note -> route = Routes.note(note.id, note.kind) },
+                        onNew = { kind -> route = Routes.note(UUID.randomUUID().toString(), kind) },
+                        onTrash = { route = Routes.TRASH },
+                        onAbout = { route = Routes.ABOUT },
                     )
-                } else {
-                    NotesHomeScreen(onAbout = { showAbout = true })
                 }
             }
         }
