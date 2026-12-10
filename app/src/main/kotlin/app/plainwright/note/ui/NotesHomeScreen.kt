@@ -1,0 +1,521 @@
+package app.plainwright.note.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.plainwright.note.R
+import app.plainwright.note.data.Note
+import app.plainwright.note.data.NoteKind
+import app.plainwright.note.model.ViewMode
+import kotlinx.coroutines.launch
+
+/** Something the notes list announces once, with a way to take it back. */
+data class HomeMessage(val ids: Set<String>, val emptyNote: Boolean = false)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NotesHomeScreen(
+    vm: NotesViewModel,
+    message: HomeMessage?,
+    onMessageShown: () -> Unit,
+    onOpen: (Note) -> Unit,
+    onNew: (NoteKind) -> Unit,
+    onTrash: () -> Unit,
+    onAbout: () -> Unit,
+) {
+    val list by vm.list.collectAsStateWithLifecycle()
+    val view by vm.view.collectAsStateWithLifecycle()
+    val sort by vm.sort.collectAsStateWithLifecycle()
+    val colorFilter by vm.colorFilter.collectAsStateWithLifecycle()
+    val query by vm.query.collectAsStateWithLifecycle()
+
+    var searching by rememberSaveable { mutableStateOf(query.isNotEmpty()) }
+    var selected by rememberSaveable { mutableStateOf(emptySet<String>()) }
+    var showArrange by rememberSaveable { mutableStateOf(false) }
+    var showNew by rememberSaveable { mutableStateOf(false) }
+    var showSelectionColor by rememberSaveable { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val res = LocalContext.current.resources
+
+    fun announceTrash(ids: Set<String>, emptyNote: Boolean) {
+        scope.launch {
+            val text = if (emptyNote) {
+                res.getString(R.string.empty_note_trashed)
+            } else {
+                res.getQuantityString(R.plurals.moved_to_trash, ids.size, ids.size)
+            }
+            val result = snackbar.showSnackbar(text, res.getString(R.string.undo), duration = SnackbarDuration.Short)
+            if (result == SnackbarResult.ActionPerformed) vm.restore(ids)
+        }
+    }
+
+    LaunchedEffect(message) {
+        if (message != null) {
+            announceTrash(message.ids, message.emptyNote)
+            onMessageShown()
+        }
+    }
+
+    // Notes that disappear (deleted elsewhere, filtered out) leave the selection.
+    val visibleIds = list?.notes?.map { it.id }?.toSet()
+    LaunchedEffect(visibleIds) {
+        if (visibleIds != null && !visibleIds.containsAll(selected)) selected = selected intersect visibleIds
+    }
+
+    val selecting = selected.isNotEmpty()
+    BackHandler(enabled = selecting) { selected = emptySet() }
+    BackHandler(enabled = !selecting && searching) {
+        searching = false
+        vm.setQuery("")
+    }
+
+    Scaffold(
+        topBar = {
+            when {
+                selecting -> SelectionBar(
+                    count = selected.size,
+                    allPinned = list?.notes?.filter { it.id in selected }?.all { it.pinned } == true,
+                    onCancel = { selected = emptySet() },
+                    onSelectAll = { selected = list?.notes?.map { it.id }?.toSet().orEmpty() },
+                    onPin = { pinned ->
+                        vm.setPinned(selected, pinned)
+                        selected = emptySet()
+                    },
+                    onColor = { showSelectionColor = true },
+                    onTrash = {
+                        val ids = selected
+                        vm.moveToTrash(ids)
+                        selected = emptySet()
+                        announceTrash(ids, emptyNote = false)
+                    },
+                )
+                searching -> SearchBar(
+                    query = query,
+                    onQuery = vm::setQuery,
+                    onClose = {
+                        searching = false
+                        vm.setQuery("")
+                    },
+                )
+                else -> TopAppBar(
+                    title = { Text(stringResource(R.string.app_name), fontWeight = FontWeight.ExtraBold) },
+                    actions = {
+                        IconButton(onClick = { searching = true }) {
+                            Icon(Icons.Outlined.Search, contentDescription = stringResource(R.string.search))
+                        }
+                        IconButton(onClick = { showArrange = true }) {
+                            Icon(Icons.Outlined.Tune, contentDescription = stringResource(R.string.arrange))
+                        }
+                        Box {
+                            IconButton(onClick = { menuOpen = true }) {
+                                Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more_options))
+                            }
+                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.trash)) },
+                                    leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
+                                    onClick = {
+                                        menuOpen = false
+                                        onTrash()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.about_app)) },
+                                    onClick = {
+                                        menuOpen = false
+                                        onAbout()
+                                    },
+                                )
+                            }
+                        }
+                    },
+                )
+            }
+        },
+        floatingActionButton = {
+            if (!selecting) {
+                FloatingActionButton(
+                    onClick = { showNew = true },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.new_note))
+                }
+            }
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
+        val current = list
+        if (current == null) {
+            Box(Modifier.fillMaxSize().padding(padding))
+            return@Scaffold
+        }
+        val now = System.currentTimeMillis()
+        val grid = view == ViewMode.GRID
+        val notes = current.notes
+        val split = query.isBlank() && notes.any { it.pinned } && notes.any { !it.pinned }
+
+        LazyVerticalStaggeredGrid(
+            columns = StaggeredGridCells.Fixed(if (grid) 2 else 1),
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
+            verticalItemSpacing = 10.dp,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item(key = "header", span = StaggeredGridItemSpan.FullLine) {
+                ListHeader(
+                    count = notes.size,
+                    colorFilter = colorFilter,
+                    onClearColor = { vm.setColorFilter(null) },
+                )
+            }
+            if (notes.isEmpty()) {
+                item(key = "empty", span = StaggeredGridItemSpan.FullLine) {
+                    EmptyState(
+                        title = when {
+                            query.isNotBlank() -> stringResource(R.string.no_results, query.trim())
+                            colorFilter != null && current.total > 0 -> stringResource(R.string.no_color_notes)
+                            else -> stringResource(R.string.empty_title)
+                        },
+                        body = if (query.isBlank() && (colorFilter == null || current.total == 0)) {
+                            stringResource(R.string.empty_body)
+                        } else {
+                            null
+                        },
+                    )
+                }
+            }
+            val groups = if (split) {
+                listOf(R.string.pinned to notes.filter { it.pinned }, R.string.others to notes.filter { !it.pinned })
+            } else {
+                listOf(null to notes)
+            }
+            groups.forEach { (label, group) ->
+                if (label != null) {
+                    item(key = "label-$label", span = StaggeredGridItemSpan.FullLine) { SectionLabel(stringResource(label)) }
+                }
+                items(group, key = { it.id }) { note ->
+                    NoteCard(
+                        note = note,
+                        now = now,
+                        grid = grid,
+                        selected = note.id in selected,
+                        onClick = {
+                            if (selecting) {
+                                selected = if (note.id in selected) selected - note.id else selected + note.id
+                            } else {
+                                onOpen(note)
+                            }
+                        },
+                        onLongClick = { selected = selected + note.id },
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+            }
+        }
+    }
+
+    if (showNew) {
+        NewNoteSheet(
+            onDismiss = { showNew = false },
+            onPick = { kind ->
+                showNew = false
+                onNew(kind)
+            },
+        )
+    }
+    if (showArrange) {
+        ArrangeSheet(
+            sort = sort,
+            view = view,
+            colorFilter = colorFilter,
+            onSort = vm::setSort,
+            onView = vm::setView,
+            onColorFilter = {
+                vm.setColorFilter(it)
+                showArrange = false
+            },
+            onDismiss = { showArrange = false },
+        )
+    }
+    if (showSelectionColor) {
+        ModalBottomSheet(onDismissRequest = { showSelectionColor = false }) {
+            Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 32.dp)) {
+                Text(
+                    stringResource(R.string.color),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(bottom = 16.dp),
+                )
+                val colors = list?.notes?.filter { it.id in selected }?.map { it.color }?.distinct()
+                ColorSwatches(
+                    selected = colors?.singleOrNull(),
+                    onPick = { color ->
+                        vm.setColor(selected, color)
+                        selected = emptySet()
+                        showSelectionColor = false
+                    },
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SelectionBar(
+    count: Int,
+    allPinned: Boolean,
+    onCancel: () -> Unit,
+    onSelectAll: () -> Unit,
+    onPin: (Boolean) -> Unit,
+    onColor: () -> Unit,
+    onTrash: () -> Unit,
+) {
+    TopAppBar(
+        navigationIcon = {
+            IconButton(onClick = onCancel) {
+                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.cancel_selection))
+            }
+        },
+        title = { Text(pluralStringResource(R.plurals.selected_count, count, count)) },
+        actions = {
+            IconButton(onClick = onSelectAll) {
+                Icon(Icons.Filled.SelectAll, contentDescription = stringResource(R.string.select_all))
+            }
+            IconButton(onClick = { onPin(!allPinned) }) {
+                Icon(
+                    Icons.Outlined.PushPin,
+                    contentDescription = stringResource(if (allPinned) R.string.unpin else R.string.pin),
+                )
+            }
+            IconButton(onClick = onColor) {
+                Icon(Icons.Outlined.Palette, contentDescription = stringResource(R.string.color))
+            }
+            IconButton(onClick = onTrash) {
+                Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.move_to_trash))
+            }
+        },
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SearchBar(query: String, onQuery: (String) -> Unit, onClose: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    TopAppBar(
+        navigationIcon = {
+            IconButton(onClick = onClose) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.close_search))
+            }
+        },
+        title = {
+            TextField(
+                value = query,
+                onValueChange = onQuery,
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                placeholder = { Text(stringResource(R.string.search_hint)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { onQuery("") }) {
+                            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.clear_search))
+                        }
+                    }
+                },
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                ),
+            )
+        },
+    )
+}
+
+@Composable
+private fun ListHeader(count: Int, colorFilter: Int?, onClearColor: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = pluralStringResource(R.plurals.notes_count, count, count).uppercase(),
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (colorFilter != null) {
+            val name = stringResource(NoteColors.all[colorFilter].name)
+            InputChip(
+                selected = true,
+                onClick = onClearColor,
+                label = { Text(stringResource(R.string.showing_color, name)) },
+                leadingIcon = {
+                    Surface(Modifier.size(14.dp), shape = CircleShape, color = noteBackground(colorFilter)) {}
+                },
+                trailingIcon = {
+                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.show_all_colors), Modifier.size(16.dp))
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text = text.uppercase(),
+        modifier = Modifier.padding(top = 8.dp),
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+fun EmptyState(title: String, body: String?) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 96.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+        )
+        if (body != null) {
+            Text(
+                body,
+                modifier = Modifier.padding(top = 8.dp),
+                style = MaterialTheme.typography.bodyLarge,
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** Asks what to make, like the + button in the apps people know: a note or a checklist. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NewNoteSheet(onDismiss: () -> Unit, onPick: (NoteKind) -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            NewKindButton(
+                icon = Icons.Outlined.EditNote,
+                label = stringResource(R.string.kind_note),
+                hint = stringResource(R.string.kind_note_hint),
+                onClick = { onPick(NoteKind.TEXT) },
+                modifier = Modifier.weight(1f),
+            )
+            NewKindButton(
+                icon = Icons.Outlined.Checklist,
+                label = stringResource(R.string.kind_checklist),
+                hint = stringResource(R.string.kind_checklist_hint),
+                onClick = { onPick(NoteKind.CHECKLIST) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun NewKindButton(icon: ImageVector, label: String, hint: String, onClick: () -> Unit, modifier: Modifier) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Column(Modifier.padding(20.dp)) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(32.dp), tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.height(12.dp))
+            Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}

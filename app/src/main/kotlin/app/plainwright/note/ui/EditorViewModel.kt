@@ -1,0 +1,269 @@
+package app.plainwright.note.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import app.plainwright.note.NoteWrightApp
+import app.plainwright.note.data.Note
+import app.plainwright.note.data.NoteKind
+import app.plainwright.note.model.Checklist
+import app.plainwright.note.model.ChecklistItem
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.UUID
+
+/** A checklist row while it's being edited; [key] keeps focus and animation steady while text changes. */
+data class EditItem(val key: Long, val text: String, val checked: Boolean)
+
+data class EditorState(
+    val id: String = "",
+    val loaded: Boolean = false,
+    val kind: NoteKind = NoteKind.TEXT,
+    val title: String = "",
+    val body: String = "",
+    val items: List<EditItem> = emptyList(),
+    val color: Int = 0,
+    val pinned: Boolean = false,
+    val createdAt: Long = 0,
+) {
+    val isBlank: Boolean
+        get() = title.isBlank() && when (kind) {
+            NoteKind.TEXT -> body.isBlank()
+            NoteKind.CHECKLIST -> items.all { it.text.isBlank() }
+        }
+
+    /** The body as stored: text as typed, or the checklist without its empty rows. */
+    fun storedBody(): String = when (kind) {
+        NoteKind.TEXT -> body
+        NoteKind.CHECKLIST -> Checklist.format(items.filter { it.text.isNotBlank() }.map { ChecklistItem(it.text, it.checked) })
+    }
+}
+
+/**
+ * Edits one note at a time and saves as you type. There is no Save button: leaving the note keeps it,
+ * and a note left empty is not kept.
+ */
+class EditorViewModel(app: Application) : AndroidViewModel(app) {
+    private val dao = (app as NoteWrightApp).database.notes()
+
+    private val _state = MutableStateFlow(EditorState())
+    val state: StateFlow<EditorState> = _state.asStateFlow()
+
+    private var nextKey = 0L
+    private var saveJob: Job? = null
+    private var stored = false
+    private var wordsChanged = false
+    private var detailsChanged = false
+    /** Saves run one at a time, in order, so an older copy never overwrites a newer one. */
+    private val writeLock = Mutex()
+
+    /** Opens note [id]. If it doesn't exist yet, starts a new note of [newKind] with that id. */
+    fun open(id: String, newKind: NoteKind) {
+        if (_state.value.id == id) return
+        saveJob?.cancel()
+        wordsChanged = false
+        detailsChanged = false
+        stored = false
+        _state.value = EditorState(id = id)
+        viewModelScope.launch {
+            val note = dao.get(id)
+            if (_state.value.id != id) return@launch
+            stored = note != null
+            _state.value = note?.toState() ?: EditorState(
+                id = id,
+                loaded = true,
+                kind = newKind,
+                items = if (newKind == NoteKind.CHECKLIST) listOf(newItem("")) else emptyList(),
+                createdAt = System.currentTimeMillis(),
+            )
+        }
+    }
+
+    fun setTitle(value: String) = changeWords { it.copy(title = value) }
+
+    fun setBody(value: String) = changeWords { it.copy(body = value) }
+
+    fun setItemText(key: Long, text: String) =
+        changeWords { s -> s.copy(items = s.items.map { if (it.key == key) it.copy(text = text) else it }) }
+
+    fun toggleItem(key: Long) =
+        changeWords { s -> s.copy(items = s.items.map { if (it.key == key) it.copy(checked = !it.checked) else it }) }
+
+    /** Adds an empty item after [afterKey], or at the end of the open items, and returns its key. */
+    fun addItem(afterKey: Long?, text: String = ""): Long {
+        val item = newItem(text)
+        changeWords { s ->
+            val index = s.items.indexOfFirst { it.key == afterKey }
+            val items = s.items.toMutableList()
+            if (index >= 0) items.add(index + 1, item) else items.add(item)
+            s.copy(items = items)
+        }
+        return item.key
+    }
+
+    fun removeItem(key: Long) = changeWords { s -> s.copy(items = s.items.filterNot { it.key == key }) }
+
+    fun setColor(color: Int) = changeDetails { it.copy(color = color) }
+
+    fun togglePinned() = changeDetails { it.copy(pinned = !it.pinned) }
+
+    /** Turns a note into a checklist (one item per line) or a checklist into a note (one line per item). */
+    fun convert() = changeWords { s ->
+        when (s.kind) {
+            NoteKind.TEXT -> s.copy(
+                kind = NoteKind.CHECKLIST,
+                body = "",
+                items = Checklist.fromText(s.body).map { newItem(it.text) }.ifEmpty { listOf(newItem("")) },
+            )
+            NoteKind.CHECKLIST -> s.copy(
+                kind = NoteKind.TEXT,
+                body = Checklist.toText(s.items.filter { it.text.isNotBlank() }.map { ChecklistItem(it.text, it.checked) }),
+                items = emptyList(),
+            )
+        }
+    }
+
+    /** Saves a copy of this note as a new note. */
+    fun makeCopy() {
+        val s = _state.value
+        if (!s.loaded || s.isBlank) return
+        val now = System.currentTimeMillis()
+        viewModelScope.launch {
+            writeLock.withLock { dao.upsert(s.toNote(id = UUID.randomUUID().toString(), createdAt = now, updatedAt = now)) }
+        }
+    }
+
+    /** Saves straight away, for example when the app goes to the background. */
+    fun saveNow() {
+        saveJob?.cancel()
+        saveSnapshot()
+    }
+
+    /**
+     * Leaves the note: saves it, or, when it was left empty, sends it to the Trash.
+     * [onEmptyTrashed] gets the id of a saved note that was emptied and moved to the Trash.
+     */
+    fun close(onEmptyTrashed: (String) -> Unit) {
+        saveJob?.cancel()
+        val s = _state.value
+        val wasStored = stored
+        val words = wordsChanged
+        val details = detailsChanged
+        reset()
+        if (!s.loaded) return
+        viewModelScope.launch {
+            if (s.isBlank) {
+                if (wasStored) {
+                    writeLock.withLock { dao.moveToTrash(listOf(s.id), System.currentTimeMillis()) }
+                    onEmptyTrashed(s.id)
+                }
+            } else {
+                persist(s, words, details, wasStored)
+            }
+        }
+    }
+
+    /** Sends the note to the Trash and leaves it. Returns false when there was nothing saved to move. */
+    fun moveToTrash(): Boolean {
+        saveJob?.cancel()
+        val s = _state.value
+        val wasStored = stored
+        reset()
+        if (!s.loaded) return false
+        if (!wasStored && s.isBlank) return false
+        viewModelScope.launch {
+            writeLock.withLock {
+                if (!wasStored) dao.upsert(s.toNote(updatedAt = System.currentTimeMillis()))
+                dao.moveToTrash(listOf(s.id), System.currentTimeMillis())
+            }
+        }
+        return true
+    }
+
+    private fun reset() {
+        stored = false
+        wordsChanged = false
+        detailsChanged = false
+        _state.value = EditorState()
+    }
+
+    private fun changeWords(change: (EditorState) -> EditorState) {
+        if (!_state.value.loaded) return
+        _state.update(change)
+        wordsChanged = true
+        scheduleSave()
+    }
+
+    private fun changeDetails(change: (EditorState) -> EditorState) {
+        if (!_state.value.loaded) return
+        _state.update(change)
+        detailsChanged = true
+        scheduleSave()
+    }
+
+    private fun scheduleSave() {
+        saveJob?.cancel()
+        saveJob = viewModelScope.launch {
+            delay(400)
+            saveSnapshot()
+        }
+    }
+
+    /** Saves the note as it is now. The save itself runs on its own, so leaving the note can't cut it short. */
+    private fun saveSnapshot() {
+        val s = _state.value
+        val words = wordsChanged
+        val details = detailsChanged
+        wordsChanged = false
+        detailsChanged = false
+        val wasStored = stored
+        viewModelScope.launch { persist(s, words, details, wasStored) }
+    }
+
+    /** Writes [s] unless it's empty or unchanged. Pinning or colouring keeps the "last changed" date. */
+    private suspend fun persist(s: EditorState, words: Boolean, details: Boolean, wasStored: Boolean) {
+        if (!s.loaded || s.isBlank || (!words && !details)) return
+        writeLock.withLock {
+            val existing = if (wasStored || stored) dao.get(s.id) else null
+            val now = System.currentTimeMillis()
+            dao.upsert(s.toNote(updatedAt = if (words || existing == null) now else existing.updatedAt))
+        }
+        if (s.id == _state.value.id) stored = true
+    }
+
+    private fun newItem(text: String) = EditItem(nextKey++, text, false)
+
+    private fun Note.toState() = EditorState(
+        id = id,
+        loaded = true,
+        kind = kind,
+        title = title,
+        body = if (kind == NoteKind.TEXT) body else "",
+        items = if (kind == NoteKind.CHECKLIST) {
+            Checklist.parse(body).map { EditItem(nextKey++, it.text, it.checked) }.ifEmpty { listOf(newItem("")) }
+        } else {
+            emptyList()
+        },
+        color = color,
+        pinned = pinned,
+        createdAt = createdAt,
+    )
+
+    private fun EditorState.toNote(id: String = this.id, createdAt: Long = this.createdAt, updatedAt: Long) = Note(
+        id = id,
+        kind = kind,
+        title = title,
+        body = storedBody(),
+        color = color,
+        pinned = pinned,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+    )
+}

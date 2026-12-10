@@ -1,7 +1,114 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">NoteWright</string>
-    <string name="about">About</string>
+
+    <!-- Notes list -->
+    <plurals name="notes_count">
+        <item quantity="one">%d note</item>
+        <item quantity="other">%d notes</item>
+    </plurals>
+    <string name="pinned">Pinned</string>
+    <string name="others">Others</string>
+    <string name="search">Search</string>
+    <string name="search_hint">Search notes</string>
+    <string name="clear_search">Clear search</string>
+    <string name="close_search">Close search</string>
+    <string name="arrange">Colour, sort and view</string>
+    <string name="more_options">More options</string>
+    <string name="trash">Trash</string>
+    <string name="about_app">About NoteWright</string>
     <string name="empty_title">No notes yet</string>
-    <string name="empty_body">Notes and checklists arrive in the next versions. This is NoteWright 0.0.1, the first build.</string>
+    <string name="empty_body">Tap + to write your first note or checklist. Everything stays on this phone.</string>
+    <string name="no_results">Nothing matches “%1$s”</string>
+    <string name="no_color_notes">No notes in this colour</string>
+    <string name="showing_color">Showing %1$s</string>
+    <string name="show_all_colors">Show all colours</string>
+
+    <!-- New note -->
+    <string name="new_note">New note</string>
+    <string name="kind_note">Note</string>
+    <string name="kind_note_hint">Write anything</string>
+    <string name="kind_checklist">Checklist</string>
+    <string name="kind_checklist_hint">Tick things off</string>
+
+    <!-- Selecting notes -->
+    <plurals name="selected_count">
+        <item quantity="one">%d selected</item>
+        <item quantity="other">%d selected</item>
+    </plurals>
+    <string name="cancel_selection">Cancel selection</string>
+    <string name="select_all">Select all</string>
+    <string name="pin">Pin to top</string>
+    <string name="unpin">Unpin</string>
+    <string name="color">Colour</string>
+    <string name="move_to_trash">Move to Trash</string>
+    <plurals name="moved_to_trash">
+        <item quantity="one">Moved to Trash</item>
+        <item quantity="other">%d notes moved to Trash</item>
+    </plurals>
+    <string name="empty_note_trashed">Empty note moved to Trash</string>
+    <string name="undo">Undo</string>
+
+    <!-- Colour, sort and view -->
+    <string name="all_colors">All colours</string>
+    <string name="sort">Sort</string>
+    <string name="view">View</string>
+    <string name="sort_changed">Last changed</string>
+    <string name="sort_created">Date created</string>
+    <string name="sort_title">Title, A to Z</string>
+    <string name="sort_color">Colour</string>
+    <string name="view_list">List</string>
+    <string name="view_grid">Grid</string>
+    <string name="color_none">No colour</string>
+    <string name="color_red">Red</string>
+    <string name="color_orange">Orange</string>
+    <string name="color_yellow">Yellow</string>
+    <string name="color_green">Green</string>
+    <string name="color_teal">Teal</string>
+    <string name="color_blue">Blue</string>
+    <string name="color_purple">Purple</string>
+    <string name="color_gray">Grey</string>
+
+    <!-- Dates -->
+    <string name="today">Today</string>
+    <string name="yesterday">Yesterday</string>
+    <string name="checklist_progress">%1$d of %2$d done</string>
+
+    <!-- Editor -->
+    <string name="back">Back</string>
+    <string name="title_hint">Title</string>
+    <string name="body_hint">Write something</string>
+    <string name="item_hint">List item</string>
+    <string name="add_item">Add item</string>
+    <string name="remove_item">Remove item</string>
+    <plurals name="ticked_count">
+        <item quantity="one">%d ticked item</item>
+        <item quantity="other">%d ticked items</item>
+    </plurals>
+    <string name="note_actions">Note actions</string>
+    <string name="to_checklist">Turn into checklist</string>
+    <string name="to_note">Turn into note</string>
+    <string name="make_copy">Make a copy</string>
+    <string name="copy_made">Copy made</string>
+    <string name="share">Share</string>
+    <string name="untitled">Untitled</string>
+
+    <!-- Trash -->
+    <string name="trash_info">Notes stay here for 30 days, then they are deleted for good.</string>
+    <string name="trash_is_empty">The Trash is empty</string>
+    <string name="empty_trash">Empty</string>
+    <string name="empty_trash_title">Empty the Trash?</string>
+    <plurals name="empty_trash_body">
+        <item quantity="one">%d note will be deleted for good. This can\'t be undone.</item>
+        <item quantity="other">%d notes will be deleted for good. This can\'t be undone.</item>
+    </plurals>
+    <string name="empty_trash_confirm">Empty Trash</string>
+    <string name="cancel">Cancel</string>
+    <plurals name="days_left">
+        <item quantity="one">Deleted for good in %d day</item>
+        <item quantity="other">Deleted for good in %d days</item>
+    </plurals>
+    <string name="restore">Restore</string>
+    <string name="delete_forever">Delete for good</string>
+    <string name="trashed_note_body">Restore it to your notes, or delete it for good. Deleting for good can\'t be undone.</string>
 </resources>
