@@ -1,12 +1,23 @@
 package app.plainwright.note.data
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 
-/** The notes, stored only on this phone. */
-@Database(entities = [Note::class], version = 1, exportSchema = true)
+/**
+ * The notes, stored only on this phone.
+ *
+ * Every version's layout is kept in app/schemas. Never change an old version: add a migration instead, so the
+ * notes people already have move forward. Version 2 (NoteWright 0.0.3) added the `archived` column.
+ */
+@Database(
+    entities = [Note::class],
+    version = 2,
+    exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
+)
 abstract class NoteDatabase : RoomDatabase() {
     abstract fun notes(): NoteDao
 

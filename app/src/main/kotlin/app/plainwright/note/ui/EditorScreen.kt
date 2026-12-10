@@ -27,11 +27,13 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -91,6 +93,8 @@ fun EditorScreen(
     onClose: () -> Unit,
     onEmptyTrashed: (String) -> Unit,
     onTrashed: (String) -> Unit,
+    /** The note went into the Archive (true) or came out of it (false), and the editor closed. */
+    onArchived: (String, Boolean) -> Unit,
 ) {
     LaunchedEffect(noteId) { vm.open(noteId, newKind) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.saveNow() }
@@ -312,6 +316,16 @@ fun EditorScreen(
                         putExtra(Intent.EXTRA_TEXT, shareText(state))
                     }
                     context.startActivity(Intent.createChooser(send, null))
+                }
+                ActionRow(
+                    icon = if (state.archived) Icons.Outlined.Unarchive else Icons.Outlined.Archive,
+                    label = stringResource(if (state.archived) R.string.unarchive else R.string.archive_action),
+                    enabled = !state.isBlank,
+                ) {
+                    showActions = false
+                    val id = state.id
+                    val archive = !state.archived
+                    if (vm.setArchived(archive)) onArchived(id, archive) else onClose()
                 }
                 HorizontalDivider()
                 ActionRow(

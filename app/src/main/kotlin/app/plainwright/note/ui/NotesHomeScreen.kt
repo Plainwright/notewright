@@ -1,6 +1,9 @@
 package app.plainwright.note.ui
 
+import android.content.ActivityNotFoundException
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,17 +28,21 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.SettingsBackupRestore
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
@@ -45,7 +52,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -77,20 +83,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.plainwright.note.R
 import app.plainwright.note.data.Note
 import app.plainwright.note.data.NoteKind
+import app.plainwright.note.model.Backup
 import app.plainwright.note.model.ViewMode
 import kotlinx.coroutines.launch
-
-/** Something the notes list announces once, with a way to take it back. */
-data class HomeMessage(val ids: Set<String>, val emptyNote: Boolean = false)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotesHomeScreen(
     vm: NotesViewModel,
-    message: HomeMessage?,
+    message: NoteMessage?,
     onMessageShown: () -> Unit,
     onOpen: (Note) -> Unit,
     onNew: (NoteKind) -> Unit,
+    onArchive: () -> Unit,
     onTrash: () -> Unit,
     onAbout: () -> Unit,
 ) {
@@ -111,22 +116,28 @@ fun NotesHomeScreen(
     val scope = rememberCoroutineScope()
     val res = LocalContext.current.resources
 
-    fun announceTrash(ids: Set<String>, emptyNote: Boolean) {
-        scope.launch {
-            val text = if (emptyNote) {
-                res.getString(R.string.empty_note_trashed)
-            } else {
-                res.getQuantityString(R.plurals.moved_to_trash, ids.size, ids.size)
-            }
-            val result = snackbar.showSnackbar(text, res.getString(R.string.undo), duration = SnackbarDuration.Short)
-            if (result == SnackbarResult.ActionPerformed) vm.restore(ids)
+    LaunchedEffect(message) {
+        if (message != null) {
+            scope.announce(message, snackbar, res, vm)
+            onMessageShown()
         }
     }
 
-    LaunchedEffect(message) {
-        if (message != null) {
-            announceTrash(message.ids, message.emptyNote)
-            onMessageShown()
+    // Backups go through Android's own file picker, so NoteWright needs no storage permission.
+    val createBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(Backup.MIME_TYPE)) { uri ->
+        if (uri != null) vm.backUp(uri)
+    }
+    val openBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.restoreBackup(uri)
+    }
+    LaunchedEffect(Unit) {
+        vm.backupMessages.collect { snackbar.showSnackbar(it, withDismissAction = true, duration = SnackbarDuration.Long) }
+    }
+    fun pickFile(launch: () -> Unit) {
+        try {
+            launch()
+        } catch (e: ActivityNotFoundException) {
+            scope.launch { snackbar.showSnackbar(res.getString(R.string.no_file_app)) }
         }
     }
 
@@ -156,11 +167,17 @@ fun NotesHomeScreen(
                         selected = emptySet()
                     },
                     onColor = { showSelectionColor = true },
+                    onArchive = {
+                        val ids = selected
+                        vm.setArchived(ids, true)
+                        selected = emptySet()
+                        scope.announce(NoteMessage(ids, NoteMessage.Kind.ARCHIVED), snackbar, res, vm)
+                    },
                     onTrash = {
                         val ids = selected
                         vm.moveToTrash(ids)
                         selected = emptySet()
-                        announceTrash(ids, emptyNote = false)
+                        scope.announce(NoteMessage(ids, NoteMessage.Kind.TRASHED), snackbar, res, vm)
                     },
                 )
                 searching -> SearchBar(
@@ -186,6 +203,14 @@ fun NotesHomeScreen(
                             }
                             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                                 DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.archive)) },
+                                    leadingIcon = { Icon(Icons.Outlined.Archive, contentDescription = null) },
+                                    onClick = {
+                                        menuOpen = false
+                                        onArchive()
+                                    },
+                                )
+                                DropdownMenuItem(
                                     text = { Text(stringResource(R.string.trash)) },
                                     leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
                                     onClick = {
@@ -193,6 +218,25 @@ fun NotesHomeScreen(
                                         onTrash()
                                     },
                                 )
+                                HorizontalDivider()
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.back_up_notes)) },
+                                    leadingIcon = { Icon(Icons.Outlined.Backup, contentDescription = null) },
+                                    onClick = {
+                                        menuOpen = false
+                                        pickFile { createBackup.launch(Backup.fileName(System.currentTimeMillis())) }
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.restore_from_backup)) },
+                                    leadingIcon = { Icon(Icons.Outlined.SettingsBackupRestore, contentDescription = null) },
+                                    onClick = {
+                                        menuOpen = false
+                                        // Some file apps label .json files as plain text or as unknown data.
+                                        pickFile { openBackup.launch(arrayOf(Backup.MIME_TYPE, "text/plain", "application/octet-stream")) }
+                                    },
+                                )
+                                HorizontalDivider()
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.about_app)) },
                                     onClick = {
@@ -344,6 +388,7 @@ private fun SelectionBar(
     onSelectAll: () -> Unit,
     onPin: (Boolean) -> Unit,
     onColor: () -> Unit,
+    onArchive: () -> Unit,
     onTrash: () -> Unit,
 ) {
     TopAppBar(
@@ -365,6 +410,9 @@ private fun SelectionBar(
             }
             IconButton(onClick = onColor) {
                 Icon(Icons.Outlined.Palette, contentDescription = stringResource(R.string.color))
+            }
+            IconButton(onClick = onArchive) {
+                Icon(Icons.Outlined.Archive, contentDescription = stringResource(R.string.archive_action))
             }
             IconButton(onClick = onTrash) {
                 Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.move_to_trash))

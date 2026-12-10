@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface NoteDao {
+    /** Every note outside the Trash, archived ones included. */
     @Query("SELECT * FROM notes WHERE deletedAt IS NULL")
     fun observeNotes(): Flow<List<Note>>
 
@@ -16,8 +17,18 @@ interface NoteDao {
     @Query("SELECT * FROM notes WHERE id = :id")
     suspend fun get(id: String): Note?
 
+    /** Every note, archived and trashed ones too, for a backup. */
+    @Query("SELECT * FROM notes")
+    suspend fun all(): List<Note>
+
     @Upsert
     suspend fun upsert(note: Note)
+
+    @Upsert
+    suspend fun upsertAll(notes: List<Note>)
+
+    @Query("UPDATE notes SET archived = :archived WHERE id IN (:ids)")
+    suspend fun setArchived(ids: List<String>, archived: Boolean)
 
     @Query("UPDATE notes SET deletedAt = :at WHERE id IN (:ids)")
     suspend fun moveToTrash(ids: List<String>, at: Long)

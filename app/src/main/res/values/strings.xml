@@ -16,6 +16,7 @@
     <string name="arrange">Colour, sort and view</string>
     <string name="more_options">More options</string>
     <string name="trash">Trash</string>
+    <string name="archive">Archive</string>
     <string name="about_app">About NoteWright</string>
     <string name="empty_title">No notes yet</string>
     <string name="empty_body">Tap + to write your first note or checklist. Everything stays on this phone.</string>
@@ -47,6 +48,16 @@
         <item quantity="other">%d notes moved to Trash</item>
     </plurals>
     <string name="empty_note_trashed">Empty note moved to Trash</string>
+    <string name="archive_action">Archive</string>
+    <string name="unarchive">Unarchive</string>
+    <plurals name="archived_count">
+        <item quantity="one">Archived</item>
+        <item quantity="other">%d notes archived</item>
+    </plurals>
+    <plurals name="unarchived_count">
+        <item quantity="one">Back in your notes</item>
+        <item quantity="other">%d notes back in your notes</item>
+    </plurals>
     <string name="undo">Undo</string>
 
     <!-- Colour, sort and view -->
@@ -110,5 +121,30 @@
     </plurals>
     <string name="restore">Restore</string>
     <string name="delete_forever">Delete for good</string>
-    <string name="trashed_note_body">Restore it to your notes, or delete it for good. Deleting for good can\'t be undone.</string>
+    <string name="trashed_note_body">Restore it to where it was, or delete it for good. Deleting for good can\'t be undone.</string>
+
+    <!-- Archive -->
+    <string name="archive_info">Archived notes stay out of your notes list and search. They are kept until you move them to the Trash.</string>
+    <string name="archive_is_empty">Nothing archived</string>
+
+    <!-- Backup -->
+    <string name="back_up_notes">Back up notes</string>
+    <string name="restore_from_backup">Restore from backup</string>
+    <string name="no_file_app">No app on this phone can pick files</string>
+    <plurals name="backup_saved">
+        <item quantity="one">Backup saved with %d note</item>
+        <item quantity="other">Backup saved with %d notes</item>
+    </plurals>
+    <string name="backup_failed">Couldn\'t save the backup. Try another place.</string>
+    <plurals name="restore_summary">
+        <item quantity="one">%1$d note restored, %2$d updated, %3$d already up to date</item>
+        <item quantity="other">%1$d notes restored, %2$d updated, %3$d already up to date</item>
+    </plurals>
+    <string name="restore_empty">That backup has no notes in it</string>
+    <string name="restore_cant_open">Couldn\'t open that file</string>
+    <string name="restore_not_backup">That file isn\'t a NoteWright backup</string>
+    <string name="restore_other_app">That backup is from another Plainwright app, not NoteWright</string>
+    <string name="restore_newer">That backup is from a newer NoteWright. Update NoteWright, then try again.</string>
+    <string name="restore_damaged">That backup is damaged and can\'t be read. Nothing was changed.</string>
+    <string name="restore_failed">Couldn\'t restore the backup. Nothing was changed.</string>
 </resources>

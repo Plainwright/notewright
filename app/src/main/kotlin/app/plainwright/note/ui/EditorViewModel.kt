@@ -31,6 +31,7 @@ data class EditorState(
     val items: List<EditItem> = emptyList(),
     val color: Int = 0,
     val pinned: Boolean = false,
+    val archived: Boolean = false,
     val createdAt: Long = 0,
 ) {
     val isBlank: Boolean
@@ -187,6 +188,21 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
+    /**
+     * Archives the note (or takes it out of the Archive) and leaves it. Returns false when there was nothing
+     * to keep, because the note was never saved and is empty.
+     */
+    fun setArchived(archived: Boolean): Boolean {
+        saveJob?.cancel()
+        val s = _state.value
+        val wasStored = stored
+        val words = wordsChanged
+        reset()
+        if (!s.loaded || s.isBlank) return false
+        viewModelScope.launch { persist(s.copy(archived = archived), words, details = true, wasStored = wasStored) }
+        return true
+    }
+
     private fun reset() {
         stored = false
         wordsChanged = false
@@ -253,6 +269,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         },
         color = color,
         pinned = pinned,
+        archived = archived,
         createdAt = createdAt,
     )
 
@@ -265,5 +282,6 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         pinned = pinned,
         createdAt = createdAt,
         updatedAt = updatedAt,
+        archived = archived,
     )
 }

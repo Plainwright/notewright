@@ -16,9 +16,10 @@ import app.plainwright.common.about.AboutPlainwrightScreen
 import app.plainwright.common.theme.PlainwrightColors
 import app.plainwright.common.theme.PlainwrightTheme
 import app.plainwright.note.data.NoteKind
+import app.plainwright.note.ui.ArchiveScreen
 import app.plainwright.note.ui.EditorScreen
 import app.plainwright.note.ui.EditorViewModel
-import app.plainwright.note.ui.HomeMessage
+import app.plainwright.note.ui.NoteMessage
 import app.plainwright.note.ui.NotesHomeScreen
 import app.plainwright.note.ui.NotesViewModel
 import app.plainwright.note.ui.TrashScreen
@@ -27,9 +28,10 @@ import java.util.UUID
 /** NoteWright's colour: green, with ink text on top of it. */
 val NoteGreen = Color(0xFF65A30D)
 
-/** Where the app is: the list, the Trash, About, or one note ("note/<id>/<kind for a new note>"). */
+/** Where the app is: the list, the Archive, the Trash, About, or one note ("note/<id>/<kind for a new note>"). */
 private object Routes {
     const val HOME = "home"
+    const val ARCHIVE = "archive"
     const val TRASH = "trash"
     const val ABOUT = "about"
     fun note(id: String, kind: NoteKind) = "note/$id/${kind.name}"
@@ -44,9 +46,21 @@ class MainActivity : ComponentActivity() {
                 val notes: NotesViewModel = viewModel()
                 val editor: EditorViewModel = viewModel()
                 var route by rememberSaveable { mutableStateOf(Routes.HOME) }
-                var message by remember { mutableStateOf<HomeMessage?>(null) }
+                /** The list a note was opened from, where leaving the note goes back to. */
+                var noteFrom by rememberSaveable { mutableStateOf(Routes.HOME) }
+                var message by remember { mutableStateOf<NoteMessage?>(null) }
 
                 when {
+                    route == Routes.ARCHIVE -> ArchiveScreen(
+                        vm = notes,
+                        message = message,
+                        onMessageShown = { message = null },
+                        onOpen = { note ->
+                            noteFrom = Routes.ARCHIVE
+                            route = Routes.note(note.id, note.kind)
+                        },
+                        onBack = { route = Routes.HOME },
+                    )
                     route == Routes.TRASH -> TrashScreen(vm = notes, onBack = { route = Routes.HOME })
                     route == Routes.ABOUT -> {
                         BackHandler { route = Routes.HOME }
@@ -63,11 +77,18 @@ class MainActivity : ComponentActivity() {
                             noteId = id,
                             newKind = NoteKind.valueOf(kind),
                             vm = editor,
-                            onClose = { route = Routes.HOME },
-                            onEmptyTrashed = { trashedId -> message = HomeMessage(setOf(trashedId), emptyNote = true) },
+                            onClose = { route = noteFrom },
+                            onEmptyTrashed = { trashedId ->
+                                message = NoteMessage(setOf(trashedId), NoteMessage.Kind.EMPTY_TRASHED)
+                            },
                             onTrashed = { trashedId ->
-                                message = HomeMessage(setOf(trashedId))
-                                route = Routes.HOME
+                                message = NoteMessage(setOf(trashedId), NoteMessage.Kind.TRASHED)
+                                route = noteFrom
+                            },
+                            onArchived = { archivedId, archived ->
+                                val kind = if (archived) NoteMessage.Kind.ARCHIVED else NoteMessage.Kind.UNARCHIVED
+                                message = NoteMessage(setOf(archivedId), kind)
+                                route = noteFrom
                             },
                         )
                     }
@@ -75,8 +96,15 @@ class MainActivity : ComponentActivity() {
                         vm = notes,
                         message = message,
                         onMessageShown = { message = null },
-                        onOpen = { note -> route = Routes.note(note.id, note.kind) },
-                        onNew = { kind -> route = Routes.note(UUID.randomUUID().toString(), kind) },
+                        onOpen = { note ->
+                            noteFrom = Routes.HOME
+                            route = Routes.note(note.id, note.kind)
+                        },
+                        onNew = { kind ->
+                            noteFrom = Routes.HOME
+                            route = Routes.note(UUID.randomUUID().toString(), kind)
+                        },
+                        onArchive = { route = Routes.ARCHIVE },
                         onTrash = { route = Routes.TRASH },
                         onAbout = { route = Routes.ABOUT },
                     )
