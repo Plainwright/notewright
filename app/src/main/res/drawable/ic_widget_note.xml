@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The NoteWright page glyph at icon size, for the Quick add widget. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group
+        android:scaleX="0.4"
+        android:scaleY="0.4"
+        android:translateX="-7.2"
+        android:translateY="-7.2">
+        <path
+            android:pathData="M28,26h40v30L56,70H28z M56,70V56h12 M36,38h24 M36,47h14"
+            android:strokeColor="@color/widget_text"
+            android:strokeWidth="5"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
+</vector>

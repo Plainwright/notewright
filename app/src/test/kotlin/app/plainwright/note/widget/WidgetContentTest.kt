@@ -1,0 +1,72 @@
+package app.plainwright.note.widget
+
+import app.plainwright.note.data.Note
+import app.plainwright.note.data.NoteKind
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class WidgetContentTest {
+    private fun note(title: String = "", body: String = "", kind: NoteKind = NoteKind.TEXT, color: Int = 0,
+                     deletedAt: Long? = null) =
+        Note("n", kind, title, body, color, false, 0, 0, deletedAt)
+
+    @Test
+    fun aWidgetWithoutANoteAsksForOne() {
+        assertEquals(WidgetContent.Choose, WidgetContent.of(null, chosen = false))
+    }
+
+    @Test
+    fun aNoteDeletedForGoodLetsYouPickAnother() {
+        assertEquals(WidgetContent.Gone, WidgetContent.of(null, chosen = true))
+    }
+
+    @Test
+    fun aTrashedNoteSaysSoWithItsTitle() {
+        assertEquals(WidgetContent.Trashed("Plans"), WidgetContent.of(note("Plans", "x", deletedAt = 5), chosen = true))
+    }
+
+    @Test
+    fun aNoteShowsItsTitleLinesAndColour() {
+        assertEquals(
+            WidgetContent.Show("n", "Plans", listOf(WidgetLine("Paint"), WidgetLine("Fence")), 4),
+            WidgetContent.of(note("Plans", "Paint\nFence", color = 4), chosen = true),
+        )
+    }
+
+    @Test
+    fun aNoteWithoutTitleUsesItsFirstLineOnce() {
+        assertEquals(
+            WidgetContent.Show("n", "Paint", listOf(WidgetLine("Fence")), 0),
+            WidgetContent.of(note(body = "Paint\nFence"), chosen = true),
+        )
+        assertEquals(
+            WidgetContent.Show("n", "Paint", emptyList(), 0),
+            WidgetContent.of(note(body = "Paint"), chosen = true),
+        )
+    }
+
+    @Test
+    fun aChecklistShowsOpenItemsFirstThenTickedOnes() {
+        val list = note("Shop", "[x] Bread\n[ ] Milk\n[ ] \n[ ] Tea", kind = NoteKind.CHECKLIST)
+        assertEquals(
+            WidgetContent.Show(
+                "n",
+                "Shop",
+                listOf(WidgetLine("Milk", false), WidgetLine("Tea", false), WidgetLine("Bread", true)),
+                0,
+            ),
+            WidgetContent.of(list, chosen = true),
+        )
+    }
+
+    @Test
+    fun aLongNoteIsCutToWhatAWidgetCanShow() {
+        val many = WidgetContent.of(note("Long", (1..500).joinToString("\n") { "line $it" }), chosen = true)
+        assertEquals(WidgetContent.MAX_LINES, (many as WidgetContent.Show).lines.size)
+
+        val wide = WidgetContent.of(note("Wide", "x".repeat(50_000)), chosen = true) as WidgetContent.Show
+        assertEquals(1, wide.lines.size)
+        assertTrue(wide.lines.sumOf { it.text.length } <= WidgetContent.MAX_CHARS)
+    }
+}

@@ -3,6 +3,30 @@
 Everything added, changed or removed in NoteWright, newest first.
 Versions follow major.minor.patch. 1.0.0 will be the first public release, as part of Plainwright 1.0.
 
+## [0.0.5] - 2026-12-11
+
+Widgets and sharing, so notes reach the home screen and other apps.
+
+### Added
+- Note widget: one note or checklist on the home screen, in the note's own colour, with its ticked items struck
+  through. Tap it to open the note. Pick the note when you place the widget, or tap Add to home screen in a note's
+  ⋯ actions. It changes as you write, follows dark mode, and can be pointed at another note from the launcher.
+  If its note goes to the Trash or is deleted, tapping the widget lets you pick another.
+- Quick add widget: a bar with Note and Checklist that starts a new one in one tap.
+- Long-press the app icon for New note and New checklist.
+- Share text or a link to NoteWright from any app: it becomes a new note, saved straight away, and Back takes you
+  back to the app you came from. A page or email title becomes the note's title, and a checklist shared from
+  NoteWright comes back as a checklist.
+- Share in a note's top bar, next to pin.
+
+### Changed
+- Saving a note no longer depends on the screen staying open, so a note left at the moment the app closes is
+  still kept.
+- Note colours are kept in one place for the app and the widgets.
+
+### Permissions
+- None. Widgets and sharing need no permissions, and NoteWright still has no internet access.
+
 ## [0.0.4] - 2026-12-11
 
 Fixes from using 0.0.3 every day. No new features.

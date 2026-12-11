@@ -11,11 +11,19 @@ interface NoteDao {
     @Query("SELECT * FROM notes WHERE deletedAt IS NULL")
     fun observeNotes(): Flow<List<Note>>
 
+    /** Every note, archived and trashed ones too, as it changes: what the home-screen widgets watch. */
+    @Query("SELECT * FROM notes")
+    fun observeAll(): Flow<List<Note>>
+
     @Query("SELECT * FROM notes WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC")
     fun observeTrash(): Flow<List<Note>>
 
     @Query("SELECT * FROM notes WHERE id = :id")
     suspend fun get(id: String): Note?
+
+    /** The notes with these [ids] that exist, in any order. Only for a few ids, such as the notes on widgets. */
+    @Query("SELECT * FROM notes WHERE id IN (:ids)")
+    suspend fun getMany(ids: List<String>): List<Note>
 
     /** Every note, archived and trashed ones too, for a backup. */
     @Query("SELECT * FROM notes")

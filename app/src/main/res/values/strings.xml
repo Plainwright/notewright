@@ -35,6 +35,7 @@
     <string name="kind_note_hint">Write anything</string>
     <string name="kind_checklist">Checklist</string>
     <string name="kind_checklist_hint">Tick things off</string>
+    <string name="new_checklist">New checklist</string>
 
     <!-- Selecting notes -->
     <plurals name="selected_count">
@@ -106,7 +107,28 @@
     <string name="make_copy">Make a copy</string>
     <string name="copy_made">Copy made</string>
     <string name="share">Share</string>
+    <string name="add_to_home_screen">Add to home screen</string>
     <string name="untitled">Untitled</string>
+
+    <!-- Text shared from another app -->
+    <string name="share_nothing">Nothing to keep: no text was shared</string>
+
+    <!-- Home-screen widgets -->
+    <string name="widget_note_name">Note</string>
+    <string name="widget_note_description">One note or checklist in its colour. Tap it to open the note.</string>
+    <string name="widget_quick_add_name">Quick add</string>
+    <string name="widget_quick_add_description">Start a note or a checklist in one tap.</string>
+    <string name="widget_choose_title">Choose a note</string>
+    <string name="widget_choose_body">Tap to pick the note this widget shows.</string>
+    <string name="widget_gone_title">Note deleted</string>
+    <string name="widget_gone_body">Tap to choose another note.</string>
+    <string name="widget_trashed_body">In the Trash. Tap to choose another note.</string>
+    <!-- What tapping a note in the widget's note picker does, read out by TalkBack: "Double-tap to show on the widget". -->
+    <string name="widget_pick_note">show on the widget</string>
+    <string name="widget_pick_empty">Write a note in NoteWright first, then pick it here.</string>
+    <!-- A made-up example note, only for the widget's preview in the launcher. -->
+    <string name="widget_preview_title">Groceries</string>
+    <string name="widget_preview_body">☐ Bread\n☐ Apples\n☑ Coffee</string>
 
     <!-- Trash -->
     <string name="trash_info">Notes stay here for 30 days, then they are deleted for good.</string>

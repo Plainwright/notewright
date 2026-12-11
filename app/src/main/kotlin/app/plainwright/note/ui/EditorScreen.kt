@@ -1,5 +1,6 @@
 package app.plainwright.note.ui
 
+import android.content.ComponentName
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -23,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.AddToHomeScreen
 import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
@@ -81,13 +83,15 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import app.plainwright.note.MainActivity
 import app.plainwright.note.R
 import app.plainwright.note.data.NoteKind
+import app.plainwright.note.widget.NoteWidgets
 import kotlinx.coroutines.launch
 
 /**
- * Writes one note or checklist. Back saves and leaves; the ⋯ button holds everything else,
- * with Move to Trash last and in red.
+ * Writes one note or checklist. Back saves and leaves; Share sits in the top bar, and the ⋯ button holds
+ * everything else, with Move to Trash last and in red.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -115,6 +119,21 @@ fun EditorScreen(
         onClose()
     }
     BackHandler { leave() }
+    // A widget can open a note a moment after it went to the Trash; then there's nothing here to edit.
+    LaunchedEffect(state.gone) { if (state.gone && state.id == noteId) leave() }
+
+    fun share() {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, state.title)
+            putExtra(Intent.EXTRA_TEXT, shareText(state))
+        }
+        val chooser = Intent.createChooser(send, null)
+            // Sharing a note to NoteWright itself would only make a copy, which ⋯ already does.
+            .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(context, MainActivity::class.java)))
+        context.startActivity(chooser)
+    }
+    val canPin = remember { NoteWidgets.canPin(context) }
 
     val background = noteBackground(state.color)
     Scaffold(
@@ -133,6 +152,9 @@ fun EditorScreen(
                             if (state.pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
                             contentDescription = stringResource(if (state.pinned) R.string.unpin else R.string.pin),
                         )
+                    }
+                    IconButton(onClick = ::share, enabled = state.loaded && !state.isBlank) {
+                        Icon(Icons.Outlined.Share, contentDescription = stringResource(R.string.share))
                     }
                     IconButton(onClick = { showActions = true }, enabled = state.loaded) {
                         Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.note_actions))
@@ -322,12 +344,7 @@ fun EditorScreen(
                 }
                 ActionRow(Icons.Outlined.Share, stringResource(R.string.share), enabled = !state.isBlank) {
                     showActions = false
-                    val send = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_SUBJECT, state.title)
-                        putExtra(Intent.EXTRA_TEXT, shareText(state))
-                    }
-                    context.startActivity(Intent.createChooser(send, null))
+                    share()
                 }
                 ActionRow(
                     icon = if (state.archived) Icons.Outlined.Unarchive else Icons.Outlined.Archive,
@@ -338,6 +355,18 @@ fun EditorScreen(
                     val id = state.id
                     val archive = !state.archived
                     if (vm.setArchived(archive)) onArchived(id, archive) else onClose()
+                }
+                if (canPin) {
+                    ActionRow(
+                        Icons.AutoMirrored.Outlined.AddToHomeScreen,
+                        stringResource(R.string.add_to_home_screen),
+                        enabled = !state.isBlank,
+                    ) {
+                        showActions = false
+                        // Save first, so a new note is there for the widget to show.
+                        vm.saveNow()
+                        NoteWidgets.requestPin(context, state.id)
+                    }
                 }
                 HorizontalDivider()
                 ActionRow(
