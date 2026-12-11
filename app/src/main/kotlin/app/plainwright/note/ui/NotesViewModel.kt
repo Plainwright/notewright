@@ -29,6 +29,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import java.io.FileNotFoundException
+import java.io.OutputStream
 
 /** What the notes list shows: [notes] after filters, and [total], the number of notes before them. */
 data class NotesList(val notes: List<Note>, val total: Int)
@@ -85,17 +87,28 @@ class NotesViewModel(app: Application) : AndroidViewModel(app) {
         _query.value = value
     }
 
-    fun setPinned(ids: Set<String>, pinned: Boolean) = launch { dao.setPinned(ids.toList(), pinned) }
+    fun setPinned(ids: Set<String>, pinned: Boolean) = inChunks(ids) { dao.setPinned(it, pinned) }
 
-    fun setColor(ids: Set<String>, color: Int) = launch { dao.setColor(ids.toList(), color) }
+    fun setColor(ids: Set<String>, color: Int) = inChunks(ids) { dao.setColor(it, color) }
 
-    fun setArchived(ids: Set<String>, archived: Boolean) = launch { dao.setArchived(ids.toList(), archived) }
+    fun setArchived(ids: Set<String>, archived: Boolean) = inChunks(ids) { dao.setArchived(it, archived) }
 
-    fun moveToTrash(ids: Set<String>) = launch { dao.moveToTrash(ids.toList(), System.currentTimeMillis()) }
+    fun moveToTrash(ids: Set<String>) {
+        val now = System.currentTimeMillis()
+        inChunks(ids) { dao.moveToTrash(it, now) }
+    }
 
-    fun restore(ids: Set<String>) = launch { dao.restore(ids.toList()) }
+    fun restore(ids: Set<String>) = inChunks(ids) { dao.restore(it) }
 
-    fun deleteForever(ids: Set<String>) = launch { dao.deleteForever(ids.toList()) }
+    fun deleteForever(ids: Set<String>) = inChunks(ids) { dao.deleteForever(it) }
+
+    /**
+     * Runs [change] on [ids] a few hundred at a time, all in one go. Android 9 to 11 allow at most 999 values in
+     * one database query, so "Select all" on a thousand notes would otherwise crash.
+     */
+    private fun inChunks(ids: Set<String>, change: suspend (List<String>) -> Unit) = launch {
+        db.withTransaction { ids.chunked(CHUNK).forEach { change(it) } }
+    }
 
     fun emptyTrash() = launch { dao.emptyTrash() }
 
@@ -109,13 +122,14 @@ class NotesViewModel(app: Application) : AndroidViewModel(app) {
         val app = getApplication<Application>()
         val message = try {
             val notes = dao.all()
-            val text = Backup.write(notes, BuildConfig.VERSION_NAME, System.currentTimeMillis())
-            withContext(Dispatchers.IO) {
-                val out = app.contentResolver.openOutputStream(uri, "w") ?: error("No file to write to")
-                out.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+            val bytes = withContext(Dispatchers.Default) {
+                Backup.write(notes, BuildConfig.VERSION_NAME, System.currentTimeMillis()).toByteArray(Charsets.UTF_8)
             }
+            withContext(Dispatchers.IO) { openForWriting(uri).use { it.write(bytes) } }
             app.resources.getQuantityString(R.plurals.backup_saved, notes.size, notes.size)
         } catch (e: Exception) {
+            app.getString(R.string.backup_failed)
+        } catch (e: OutOfMemoryError) {
             app.getString(R.string.backup_failed)
         }
         _backupMessages.send(message)
@@ -125,12 +139,16 @@ class NotesViewModel(app: Application) : AndroidViewModel(app) {
     fun restoreBackup(uri: Uri) = launch {
         val app = getApplication<Application>()
         val res = app.resources
-        val text = try {
-            withContext(Dispatchers.IO) { readText(uri) }
+        // Reading and checking the file happen off the main thread, so a big backup can't freeze the app.
+        val read = try {
+            val text = withContext(Dispatchers.IO) { readText(uri) }
+            withContext(Dispatchers.Default) { Backup.read(text) }
         } catch (e: Exception) {
             null
+        } catch (e: OutOfMemoryError) {
+            null
         }
-        val message = when (val result = if (text == null) null else Backup.read(text)) {
+        val message = when (val result = read) {
             null -> app.getString(R.string.restore_cant_open)
             ReadResult.NotABackup -> app.getString(R.string.restore_not_backup)
             is ReadResult.OtherApp -> app.getString(R.string.restore_other_app)
@@ -150,6 +168,25 @@ class NotesViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         _backupMessages.send(message)
+    }
+
+    /**
+     * Opens the chosen file for writing from the start. "wt" empties it first: some file apps ignore that a
+     * plain "w" should, and a shorter backup written over a longer file would end in leftover bytes and be
+     * damaged. A few file apps don't know "wt", so those get "w".
+     */
+    private fun openForWriting(uri: Uri): OutputStream {
+        val resolver = getApplication<Application>().contentResolver
+        val stream = try {
+            resolver.openOutputStream(uri, "wt")
+        } catch (e: IllegalArgumentException) {
+            null
+        } catch (e: FileNotFoundException) {
+            null
+        } catch (e: UnsupportedOperationException) {
+            null
+        }
+        return stream ?: resolver.openOutputStream(uri, "w") ?: error("No file to write to")
     }
 
     /** The file's text, or "" when it's too big to be a NoteWright backup. */
@@ -173,7 +210,13 @@ class NotesViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private companion object {
-        /** Far more than any phone's notes; a bigger file isn't a NoteWright backup. */
-        const val MAX_BACKUP_BYTES = 100L * 1024 * 1024
+        /**
+         * Far more than any phone's notes (about 30 million letters); a bigger file isn't a NoteWright backup.
+         * Kept well below what a small phone can hold in memory while reading the file.
+         */
+        const val MAX_BACKUP_BYTES = 32L * 1024 * 1024
+
+        /** Notes changed per database query, safely under the 999 values older Android versions allow. */
+        const val CHUNK = 500
     }
 }

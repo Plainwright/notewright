@@ -72,12 +72,16 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.plainwright.note.R
@@ -114,7 +118,7 @@ fun NotesHomeScreen(
 
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val res = LocalContext.current.resources
+    val res = LocalResources.current
 
     LaunchedEffect(message) {
         if (message != null) {
@@ -273,61 +277,71 @@ fun NotesHomeScreen(
         val notes = current.notes
         val split = query.isBlank() && notes.any { it.pinned } && notes.any { !it.pinned }
 
-        LazyVerticalStaggeredGrid(
-            columns = StaggeredGridCells.Fixed(if (grid) 2 else 1),
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
-            verticalItemSpacing = 10.dp,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            item(key = "header", span = StaggeredGridItemSpan.FullLine) {
-                ListHeader(
-                    count = notes.size,
-                    colorFilter = colorFilter,
-                    onClearColor = { vm.setColorFilter(null) },
-                )
-            }
-            if (notes.isEmpty()) {
-                item(key = "empty", span = StaggeredGridItemSpan.FullLine) {
-                    EmptyState(
-                        title = when {
-                            query.isNotBlank() -> stringResource(R.string.no_results, query.trim())
-                            colorFilter != null && current.total > 0 -> stringResource(R.string.no_color_notes)
-                            else -> stringResource(R.string.empty_title)
-                        },
-                        body = if (query.isBlank() && (colorFilter == null || current.total == 0)) {
-                            stringResource(R.string.empty_body)
-                        } else {
-                            null
-                        },
+        // The grid adds columns when the screen is wide; the list keeps one readable column in the middle.
+        ReadableWidth(Modifier.fillMaxSize().padding(padding)) { side ->
+            LazyVerticalStaggeredGrid(
+                columns = if (grid) NoteGridCells() else StaggeredGridCells.Fixed(1),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = if (grid) 16.dp else side,
+                    end = if (grid) 16.dp else side,
+                    top = 4.dp,
+                    bottom = 96.dp,
+                ),
+                verticalItemSpacing = 10.dp,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                item(key = "header", span = StaggeredGridItemSpan.FullLine) {
+                    ListHeader(
+                        count = notes.size,
+                        colorFilter = colorFilter,
+                        onClearColor = { vm.setColorFilter(null) },
                     )
                 }
-            }
-            val groups = if (split) {
-                listOf(R.string.pinned to notes.filter { it.pinned }, R.string.others to notes.filter { !it.pinned })
-            } else {
-                listOf(null to notes)
-            }
-            groups.forEach { (label, group) ->
-                if (label != null) {
-                    item(key = "label-$label", span = StaggeredGridItemSpan.FullLine) { SectionLabel(stringResource(label)) }
-                }
-                items(group, key = { it.id }) { note ->
-                    NoteCard(
-                        note = note,
-                        now = now,
-                        grid = grid,
-                        selected = note.id in selected,
-                        onClick = {
-                            if (selecting) {
-                                selected = if (note.id in selected) selected - note.id else selected + note.id
+                if (notes.isEmpty()) {
+                    item(key = "empty", span = StaggeredGridItemSpan.FullLine) {
+                        EmptyState(
+                            title = when {
+                                query.isNotBlank() -> stringResource(R.string.no_results, query.trim())
+                                colorFilter != null && current.total > 0 -> stringResource(R.string.no_color_notes)
+                                else -> stringResource(R.string.empty_title)
+                            },
+                            body = if (query.isBlank() && (colorFilter == null || current.total == 0)) {
+                                stringResource(R.string.empty_body)
                             } else {
-                                onOpen(note)
-                            }
-                        },
-                        onLongClick = { selected = selected + note.id },
-                        modifier = Modifier.animateItem(),
-                    )
+                                null
+                            },
+                        )
+                    }
+                }
+                val groups = if (split) {
+                    listOf(R.string.pinned to notes.filter { it.pinned }, R.string.others to notes.filter { !it.pinned })
+                } else {
+                    listOf(null to notes)
+                }
+                groups.forEach { (label, group) ->
+                    if (label != null) {
+                        item(key = "label-$label", span = StaggeredGridItemSpan.FullLine) { SectionLabel(stringResource(label)) }
+                    }
+                    items(group, key = { it.id }) { note ->
+                        NoteCard(
+                            note = note,
+                            now = now,
+                            grid = grid,
+                            selected = note.id in selected,
+                            onClickLabel = cardClickLabel(selecting, note.id in selected),
+                            onLongClickLabel = stringResource(R.string.select_note),
+                            onClick = {
+                                if (selecting) {
+                                    selected = if (note.id in selected) selected - note.id else selected + note.id
+                                } else {
+                                    onOpen(note)
+                                }
+                            },
+                            onLongClick = { selected = selected + note.id },
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
                 }
             }
         }
@@ -397,7 +411,7 @@ private fun SelectionBar(
                 Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.cancel_selection))
             }
         },
-        title = { Text(pluralStringResource(R.plurals.selected_count, count, count)) },
+        title = { SelectedCount(count) },
         actions = {
             IconButton(onClick = onSelectAll) {
                 Icon(Icons.Filled.SelectAll, contentDescription = stringResource(R.string.select_all))
@@ -426,7 +440,14 @@ private fun SelectionBar(
 @Composable
 private fun SearchBar(query: String, onQuery: (String) -> Unit, onClose: () -> Unit) {
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    // Opening search brings up the keyboard; coming back to the results from a note doesn't, so they stay in view.
+    var focused by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!focused) {
+            runCatching { focus.requestFocus() }
+            focused = true
+        }
+    }
     TopAppBar(
         navigationIcon = {
             IconButton(onClick = onClose) {
@@ -493,12 +514,37 @@ private fun ListHeader(count: Int, colorFilter: Int?, onClearColor: () -> Unit) 
 private fun SectionLabel(text: String) {
     Text(
         text = text.uppercase(),
-        modifier = Modifier.padding(top = 8.dp),
+        modifier = Modifier.padding(top = 8.dp).semantics { heading() },
         style = MaterialTheme.typography.labelMedium,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
+
+/**
+ * The selection bar's title: just the number, as in the apps people know, so it fits next to five buttons on a
+ * narrow phone. TalkBack still reads "3 selected".
+ */
+@Composable
+fun SelectedCount(count: Int) {
+    val spoken = pluralStringResource(R.plurals.selected_count, count, count)
+    Text(
+        text = count.toString(),
+        modifier = Modifier.semantics { contentDescription = spoken },
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/** What tapping a note card does, for TalkBack: open it, or select or deselect it while selecting. */
+@Composable
+fun cardClickLabel(selecting: Boolean, selected: Boolean): String = stringResource(
+    when {
+        !selecting -> R.string.open_note
+        selected -> R.string.deselect_note
+        else -> R.string.select_note
+    },
+)
 
 @Composable
 fun EmptyState(title: String, body: String?) {

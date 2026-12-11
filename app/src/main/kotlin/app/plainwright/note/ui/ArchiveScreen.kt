@@ -33,8 +33,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -59,7 +58,7 @@ fun ArchiveScreen(
     var selected by rememberSaveable { mutableStateOf(emptySet<String>()) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val res = LocalContext.current.resources
+    val res = LocalResources.current
 
     LaunchedEffect(message) {
         if (message != null) {
@@ -84,7 +83,7 @@ fun ArchiveScreen(
                             Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.cancel_selection))
                         }
                     },
-                    title = { Text(pluralStringResource(R.plurals.selected_count, selected.size, selected.size)) },
+                    title = { SelectedCount(selected.size) },
                     actions = {
                         IconButton(onClick = { selected = archive?.map { it.id }?.toSet().orEmpty() }) {
                             Icon(Icons.Filled.SelectAll, contentDescription = stringResource(R.string.select_all))
@@ -127,38 +126,42 @@ fun ArchiveScreen(
             return@Scaffold
         }
         val now = System.currentTimeMillis()
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            item(key = "info") {
-                Text(
-                    stringResource(R.string.archive_info),
-                    modifier = Modifier.padding(bottom = 4.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (notes.isEmpty()) {
-                item(key = "empty") { EmptyState(stringResource(R.string.archive_is_empty), null) }
-            }
-            items(notes, key = { it.id }) { note ->
-                NoteCard(
-                    note = note,
-                    now = now,
-                    grid = false,
-                    selected = note.id in selected,
-                    onClick = {
-                        if (selecting) {
-                            selected = if (note.id in selected) selected - note.id else selected + note.id
-                        } else {
-                            onOpen(note)
-                        }
-                    },
-                    onLongClick = { selected = selected + note.id },
-                    modifier = Modifier.animateItem(),
-                )
+        ReadableWidth(Modifier.fillMaxSize().padding(padding)) { side ->
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = side, end = side, top = 4.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                item(key = "info") {
+                    Text(
+                        stringResource(R.string.archive_info),
+                        modifier = Modifier.padding(bottom = 4.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (notes.isEmpty()) {
+                    item(key = "empty") { EmptyState(stringResource(R.string.archive_is_empty), null) }
+                }
+                items(notes, key = { it.id }) { note ->
+                    NoteCard(
+                        note = note,
+                        now = now,
+                        grid = false,
+                        selected = note.id in selected,
+                        onClickLabel = cardClickLabel(selecting, note.id in selected),
+                        onLongClickLabel = stringResource(R.string.select_note),
+                        onClick = {
+                            if (selecting) {
+                                selected = if (note.id in selected) selected - note.id else selected + note.id
+                            } else {
+                                onOpen(note)
+                            }
+                        },
+                        onLongClick = { selected = selected + note.id },
+                        modifier = Modifier.animateItem(),
+                    )
+                }
             }
         }
     }

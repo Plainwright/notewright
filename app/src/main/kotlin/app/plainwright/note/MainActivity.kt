@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -49,19 +50,32 @@ class MainActivity : ComponentActivity() {
                 /** The list a note was opened from, where leaving the note goes back to. */
                 var noteFrom by rememberSaveable { mutableStateOf(Routes.HOME) }
                 var message by remember { mutableStateOf<NoteMessage?>(null) }
+                /**
+                 * Keeps each list's place (scroll position, search, selection) while a note is open, so leaving
+                 * the note goes back to the same spot. Leaving the Archive or the Trash forgets it.
+                 */
+                val lists = rememberSaveableStateHolder()
+                fun backHome(from: String) {
+                    lists.removeState(from)
+                    route = Routes.HOME
+                }
 
                 when {
-                    route == Routes.ARCHIVE -> ArchiveScreen(
-                        vm = notes,
-                        message = message,
-                        onMessageShown = { message = null },
-                        onOpen = { note ->
-                            noteFrom = Routes.ARCHIVE
-                            route = Routes.note(note.id, note.kind)
-                        },
-                        onBack = { route = Routes.HOME },
-                    )
-                    route == Routes.TRASH -> TrashScreen(vm = notes, onBack = { route = Routes.HOME })
+                    route == Routes.ARCHIVE -> lists.SaveableStateProvider(Routes.ARCHIVE) {
+                        ArchiveScreen(
+                            vm = notes,
+                            message = message,
+                            onMessageShown = { message = null },
+                            onOpen = { note ->
+                                noteFrom = Routes.ARCHIVE
+                                route = Routes.note(note.id, note.kind)
+                            },
+                            onBack = { backHome(Routes.ARCHIVE) },
+                        )
+                    }
+                    route == Routes.TRASH -> lists.SaveableStateProvider(Routes.TRASH) {
+                        TrashScreen(vm = notes, onBack = { backHome(Routes.TRASH) })
+                    }
                     route == Routes.ABOUT -> {
                         BackHandler { route = Routes.HOME }
                         AboutPlainwrightScreen(
@@ -92,22 +106,24 @@ class MainActivity : ComponentActivity() {
                             },
                         )
                     }
-                    else -> NotesHomeScreen(
-                        vm = notes,
-                        message = message,
-                        onMessageShown = { message = null },
-                        onOpen = { note ->
-                            noteFrom = Routes.HOME
-                            route = Routes.note(note.id, note.kind)
-                        },
-                        onNew = { kind ->
-                            noteFrom = Routes.HOME
-                            route = Routes.note(UUID.randomUUID().toString(), kind)
-                        },
-                        onArchive = { route = Routes.ARCHIVE },
-                        onTrash = { route = Routes.TRASH },
-                        onAbout = { route = Routes.ABOUT },
-                    )
+                    else -> lists.SaveableStateProvider(Routes.HOME) {
+                        NotesHomeScreen(
+                            vm = notes,
+                            message = message,
+                            onMessageShown = { message = null },
+                            onOpen = { note ->
+                                noteFrom = Routes.HOME
+                                route = Routes.note(note.id, note.kind)
+                            },
+                            onNew = { kind ->
+                                noteFrom = Routes.HOME
+                                route = Routes.note(UUID.randomUUID().toString(), kind)
+                            },
+                            onArchive = { route = Routes.ARCHIVE },
+                            onTrash = { route = Routes.TRASH },
+                            onAbout = { route = Routes.ABOUT },
+                        )
+                    }
                 }
             }
         }

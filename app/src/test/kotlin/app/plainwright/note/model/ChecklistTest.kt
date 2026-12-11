@@ -30,6 +30,17 @@ class ChecklistTest {
     }
 
     @Test
+    fun enterSplitsAnItemAndPastedLinesBecomeItems() {
+        assertEquals(listOf("Milk"), Checklist.splitTyped("Milk"))
+        // Enter at the end starts an empty item; Enter in the middle moves the rest down.
+        assertEquals(listOf("Milk", ""), Checklist.splitTyped("Milk\n"))
+        assertEquals(listOf("Mi", "lk"), Checklist.splitTyped("Mi\nlk"))
+        // A pasted list: one item per line, blank lines in between dropped, Windows line ends too.
+        assertEquals(listOf("Eggs", "Milk", "Tea"), Checklist.splitTyped("Eggs\r\nMilk\n\n  \nTea"))
+        assertEquals(listOf("", "Milk", ""), Checklist.splitTyped("\nMilk\n\n"))
+    }
+
+    @Test
     fun newLinesInsideAnItemDontBreakTheList() {
         assertEquals("[ ] a b", Checklist.format(listOf(ChecklistItem("a\nb"))))
     }
