@@ -43,5 +43,6 @@ These are the parts of those apps that NoteWright removes on purpose:
 
 - **0.0.2:** notes and checklists saved on the phone, list and grid, colours, sort, search, pin, selection, Trash.
 - **0.0.3:** Archive; back up all notes to one JSON file and restore it, merging by the newer copy.
+- **0.0.4:** fixes from daily use: checklist cursor, list position after a note, backup edge cases, TalkBack labels.
 - **Later:** reminders, home-screen widget, lock with fingerprint or PIN, folders, undo and redo,
   text formatting, import from ColorNote and Evernote backups.

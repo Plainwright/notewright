@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,6 +51,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,6 +69,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -75,7 +81,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.plainwright.note.R
 import app.plainwright.note.data.NoteKind
 import kotlinx.coroutines.launch
@@ -99,7 +104,7 @@ fun EditorScreen(
     LaunchedEffect(noteId) { vm.open(noteId, newKind) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.saveNow() }
 
-    val state by vm.state.collectAsStateWithLifecycle()
+    val state = vm.state
     var showActions by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -147,11 +152,11 @@ fun EditorScreen(
         val itemFocus = remember { mutableStateMapOf<Long, FocusRequester>() }
         var focusKey by remember { mutableStateOf<Long?>(null) }
         LaunchedEffect(focusKey) {
-            val key = focusKey ?: return@LaunchedEffect
+            val wanted = focusKey ?: return@LaunchedEffect
             // A new item appears a frame or two after it's added; wait for it before moving the cursor there.
             repeat(5) {
                 withFrameNanos {}
-                val requester = itemFocus[key]
+                val requester = itemFocus[wanted]
                 if (requester != null && runCatching { requester.requestFocus() }.isSuccess) {
                     focusKey = null
                     return@LaunchedEffect
@@ -172,102 +177,109 @@ fun EditorScreen(
             }
         }
 
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp),
-        ) {
-            PlainField(
-                value = state.title,
-                onValueChange = { vm.setTitle(it.replace('\n', ' ')) },
-                hint = stringResource(R.string.title_hint),
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold, color = textColor),
-                imeAction = ImeAction.Next,
-                onImeAction = {
-                    when (state.kind) {
-                        NoteKind.TEXT -> runCatching { bodyFocus.requestFocus() }
-                        NoteKind.CHECKLIST -> focusKey = state.items.firstOrNull { !it.checked }?.key
-                            ?: vm.addItem(afterKey = null)
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            )
-
-            when (state.kind) {
-                NoteKind.TEXT -> PlainField(
-                    value = state.body,
-                    onValueChange = vm::setBody,
-                    hint = stringResource(R.string.body_hint),
-                    style = MaterialTheme.typography.bodyLarge.copy(color = textColor),
-                    singleLine = false,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 320.dp).focusRequester(bodyFocus),
+        // consumeWindowInsets: the keyboard's height already includes the navigation bar, so don't add it twice.
+        // imePadding stays inside ReadableWidth, so the keyboard sliding in doesn't redraw the whole note.
+        ReadableWidth(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), min = 20.dp) { side ->
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = side),
+            ) {
+                PlainField(
+                    value = state.title,
+                    onValueChange = { vm.setTitle(it.lines().joinToString(" ")) },
+                    hint = stringResource(R.string.title_hint),
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold, color = textColor),
+                    imeAction = ImeAction.Next,
+                    onImeAction = {
+                        when (state.kind) {
+                            NoteKind.TEXT -> runCatching { bodyFocus.requestFocus() }
+                            NoteKind.CHECKLIST -> focusKey = state.items.firstOrNull { !it.checked }?.key
+                                ?: vm.addItem(afterKey = null)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 )
-                NoteKind.CHECKLIST -> {
-                    val open = state.items.filter { !it.checked }
-                    val done = state.items.filter { it.checked }
-                    open.forEach { item ->
-                        ItemRow(
-                            item = item,
-                            focus = itemFocus.getOrPut(item.key) { FocusRequester() },
-                            textColor = textColor,
-                            onText = { text ->
-                                // Typing Enter splits the item: the rest of the line becomes a new item below.
-                                val at = text.indexOf('\n')
-                                if (at < 0) {
-                                    vm.setItemText(item.key, text)
-                                } else {
-                                    vm.setItemText(item.key, text.substring(0, at))
-                                    focusKey = vm.addItem(item.key, text.substring(at + 1).replace('\n', ' '))
-                                }
-                            },
-                            onNext = { focusKey = vm.addItem(item.key) },
-                            onToggle = { vm.toggleItem(item.key) },
-                            onRemove = { vm.removeItem(item.key) },
-                        )
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .clickable { focusKey = vm.addItem(open.lastOrNull()?.key) },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            Icons.Filled.Add,
-                            contentDescription = null,
-                            modifier = Modifier.padding(horizontal = 12.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            stringResource(R.string.add_item),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (done.isNotEmpty()) {
-                        HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                        Text(
-                            pluralStringResource(R.plurals.ticked_count, done.size, done.size),
-                            modifier = Modifier.padding(vertical = 4.dp),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        done.forEach { item ->
-                            ItemRow(
-                                item = item,
-                                focus = itemFocus.getOrPut(item.key) { FocusRequester() },
-                                textColor = textColor,
-                                onText = { vm.setItemText(item.key, it.replace('\n', ' ')) },
-                                onNext = null,
-                                onToggle = { vm.toggleItem(item.key) },
-                                onRemove = { vm.removeItem(item.key) },
+
+                when (state.kind) {
+                    NoteKind.TEXT -> PlainField(
+                        value = state.body,
+                        onValueChange = vm::setBody,
+                        hint = stringResource(R.string.body_hint),
+                        style = MaterialTheme.typography.bodyLarge.copy(color = textColor),
+                        singleLine = false,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 320.dp).focusRequester(bodyFocus),
+                    )
+                    NoteKind.CHECKLIST -> {
+                        val open = state.items.filter { !it.checked }
+                        val done = state.items.filter { it.checked }
+                        // Each row is keyed by its item, so ticking or removing one item never moves the cursor,
+                        // or what you type, into another.
+                        open.forEach { item ->
+                            key(item.key) {
+                                ItemRow(
+                                    item = item,
+                                    focus = itemFocus.getOrPut(item.key) { FocusRequester() },
+                                    textColor = textColor,
+                                    onText = { text ->
+                                        // Enter splits the item, and pasted lines become one item each.
+                                        if ('\n' in text || '\r' in text) {
+                                            focusKey = vm.splitItem(item.key, text)
+                                        } else {
+                                            vm.setItemText(item.key, text)
+                                        }
+                                    },
+                                    onNext = { focusKey = vm.addItem(item.key) },
+                                    onToggle = { vm.toggleItem(item.key) },
+                                    onRemove = { vm.removeItem(item.key) },
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clickable(role = Role.Button) { focusKey = vm.addItem(open.lastOrNull()?.key) },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                Icons.Filled.Add,
+                                contentDescription = null,
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                stringResource(R.string.add_item),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                        if (done.isNotEmpty()) {
+                            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                            Text(
+                                pluralStringResource(R.plurals.ticked_count, done.size, done.size),
+                                modifier = Modifier.padding(vertical = 4.dp).semantics { heading() },
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            done.forEach { item ->
+                                key(item.key) {
+                                    ItemRow(
+                                        item = item,
+                                        focus = itemFocus.getOrPut(item.key) { FocusRequester() },
+                                        textColor = textColor,
+                                        onText = { vm.setItemText(item.key, it.lines().joinToString(" ")) },
+                                        onNext = null,
+                                        onToggle = { vm.toggleItem(item.key) },
+                                        onRemove = { vm.removeItem(item.key) },
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(240.dp))
                     }
-                    Spacer(Modifier.height(240.dp))
                 }
             }
         }
@@ -392,8 +404,14 @@ private fun ItemRow(
     onToggle: () -> Unit,
     onRemove: () -> Unit,
 ) {
+    // TalkBack names the item on its checkbox and remove button, not just "checkbox" and "Remove item".
+    val name = item.text.trim().ifEmpty { stringResource(R.string.item_hint) }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked = item.checked, onCheckedChange = { onToggle() })
+        Checkbox(
+            checked = item.checked,
+            onCheckedChange = { onToggle() },
+            modifier = Modifier.semantics { contentDescription = name },
+        )
         BasicTextField(
             value = item.text,
             onValueChange = onText,
@@ -423,7 +441,7 @@ private fun ItemRow(
         IconButton(onClick = onRemove) {
             Icon(
                 Icons.Filled.Close,
-                contentDescription = stringResource(R.string.remove_item),
+                contentDescription = stringResource(R.string.remove_named_item, name),
                 modifier = Modifier.size(18.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )

@@ -34,4 +34,16 @@ object Checklist {
 
     /** The items' words, one per line, without the ticks. */
     fun toText(items: List<ChecklistItem>): String = items.joinToString("\n") { it.text }
+
+    /**
+     * Text typed or pasted into one item, split into items: the first line stays in that item and each further
+     * line becomes an item of its own. Empty lines in between are dropped, but an empty last line is kept, so
+     * Enter at the end of an item still starts a new, empty one.
+     */
+    fun splitTyped(text: String): List<String> {
+        val lines = text.lines()
+        if (lines.size == 1) return lines
+        val rest = lines.drop(1)
+        return listOf(lines.first()) + rest.filterIndexed { i, line -> line.isNotBlank() || i == rest.lastIndex }
+    }
 }

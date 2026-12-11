@@ -65,13 +65,21 @@ fun NoteCard(
     onLongClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     footer: String? = null,
+    /** What a tap does and what a long press does, read out by TalkBack ("Double-tap to open"). */
+    onClickLabel: String? = null,
+    onLongClickLabel: String? = null,
 ) {
     val shape = RoundedCornerShape(16.dp)
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .semantics { this.selected = selected }
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            .combinedClickable(
+                onClickLabel = onClickLabel,
+                onLongClickLabel = onLongClickLabel,
+                onClick = onClick,
+                onLongClick = onLongClick,
+            ),
         shape = shape,
         color = noteBackground(note.color),
         border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,

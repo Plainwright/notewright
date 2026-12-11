@@ -3,6 +3,36 @@
 Everything added, changed or removed in NoteWright, newest first.
 Versions follow major.minor.patch. 1.0.0 will be the first public release, as part of Plainwright 1.0.
 
+## [0.0.4] - 2026-12-11
+
+Fixes from using 0.0.3 every day. No new features.
+
+### Fixed
+- Checklists: ticking or removing an item no longer moves the cursor, and what you type next, into a different item.
+- Typing fast or with autocorrect no longer risks dropping a letter or making the cursor jump.
+- Leaving a note and opening it again straight away always shows your latest words, never the copy from a moment before.
+- Coming back from a note returns to the same place in your notes, the Archive or the Trash, instead of the top of the list.
+- Coming back to search results from a note no longer brings the keyboard up over them.
+- Selecting more than 999 notes and then pinning, colouring, archiving or moving them to the Trash no longer
+  closes the app on Android 9 to 11.
+- A backup saved over an older, longer backup file could end in leftover text and then fail to restore.
+  The file is now emptied before it is written.
+- Backing up and restoring no longer freeze the screen while a big file is read or written, and a file too big
+  for the phone's memory is turned down with a message instead of closing the app.
+- The gap above the keyboard in a note is no longer as tall as the navigation bar.
+- The selection bar shows just the number of notes selected, so it fits on narrow phones next to its five buttons.
+
+### Changed
+- Pasting several lines into a checklist item makes one item per line. Blank lines are skipped.
+- Turned sideways, on a foldable or on a tablet, the grid shows more than two columns, and the list and the
+  open note stay at an easy reading width in the middle of the screen.
+- TalkBack: checklist tick boxes and remove buttons say which item they belong to, notes say what a tap and a
+  long press do ("open", "select"), and section titles are read as headings.
+- Restoring a backup larger than 32 MB is turned down. That is far more than any phone's notes.
+
+### Permissions
+- None. NoteWright still asks for no permissions, not even internet access.
+
 ## [0.0.3] - 2026-12-10
 
 ### Added

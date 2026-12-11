@@ -1,6 +1,9 @@
 package app.plainwright.note.ui
 
 import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.plainwright.note.NoteWrightApp
@@ -10,10 +13,6 @@ import app.plainwright.note.model.Checklist
 import app.plainwright.note.model.ChecklistItem
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -54,8 +53,12 @@ data class EditorState(
 class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private val dao = (app as NoteWrightApp).database.notes()
 
-    private val _state = MutableStateFlow(EditorState())
-    val state: StateFlow<EditorState> = _state.asStateFlow()
+    /**
+     * The note as it is being edited. This is Compose state, not a Flow: text fields must see each change in the
+     * same frame it's typed, or fast typing and autocorrect can drop letters or move the cursor.
+     */
+    var state by mutableStateOf(EditorState())
+        private set
 
     private var nextKey = 0L
     private var saveJob: Job? = null
@@ -67,17 +70,18 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Opens note [id]. If it doesn't exist yet, starts a new note of [newKind] with that id. */
     fun open(id: String, newKind: NoteKind) {
-        if (_state.value.id == id) return
+        if (state.id == id) return
         saveJob?.cancel()
         wordsChanged = false
         detailsChanged = false
         stored = false
-        _state.value = EditorState(id = id)
+        state = EditorState(id = id)
         viewModelScope.launch {
-            val note = dao.get(id)
-            if (_state.value.id != id) return@launch
+            // Wait for saves still running, so a note left a moment ago opens with its latest words.
+            val note = writeLock.withLock { dao.get(id) }
+            if (state.id != id) return@launch
             stored = note != null
-            _state.value = note?.toState() ?: EditorState(
+            state = note?.toState() ?: EditorState(
                 id = id,
                 loaded = true,
                 kind = newKind,
@@ -109,6 +113,23 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         return item.key
     }
 
+    /**
+     * Puts typed or pasted [text] with line breaks into item [key]: its first line stays in the item and each
+     * further line becomes a new item below it (see [Checklist.splitTyped]). Returns the key of the last new item,
+     * where the cursor goes next.
+     */
+    fun splitItem(key: Long, text: String): Long {
+        val lines = Checklist.splitTyped(text)
+        val added = lines.drop(1).map { newItem(it) }
+        changeWords { s ->
+            val items = s.items.map { if (it.key == key) it.copy(text = lines.first()) else it }.toMutableList()
+            val index = items.indexOfFirst { it.key == key }
+            if (index >= 0) items.addAll(index + 1, added) else items.addAll(added)
+            s.copy(items = items)
+        }
+        return added.lastOrNull()?.key ?: key
+    }
+
     fun removeItem(key: Long) = changeWords { s -> s.copy(items = s.items.filterNot { it.key == key }) }
 
     fun setColor(color: Int) = changeDetails { it.copy(color = color) }
@@ -133,7 +154,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Saves a copy of this note as a new note. */
     fun makeCopy() {
-        val s = _state.value
+        val s = state
         if (!s.loaded || s.isBlank) return
         val now = System.currentTimeMillis()
         viewModelScope.launch {
@@ -153,7 +174,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun close(onEmptyTrashed: (String) -> Unit) {
         saveJob?.cancel()
-        val s = _state.value
+        val s = state
         val wasStored = stored
         val words = wordsChanged
         val details = detailsChanged
@@ -174,7 +195,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** Sends the note to the Trash and leaves it. Returns false when there was nothing saved to move. */
     fun moveToTrash(): Boolean {
         saveJob?.cancel()
-        val s = _state.value
+        val s = state
         val wasStored = stored
         reset()
         if (!s.loaded) return false
@@ -194,7 +215,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun setArchived(archived: Boolean): Boolean {
         saveJob?.cancel()
-        val s = _state.value
+        val s = state
         val wasStored = stored
         val words = wordsChanged
         reset()
@@ -207,19 +228,19 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         stored = false
         wordsChanged = false
         detailsChanged = false
-        _state.value = EditorState()
+        state = EditorState()
     }
 
     private fun changeWords(change: (EditorState) -> EditorState) {
-        if (!_state.value.loaded) return
-        _state.update(change)
+        if (!state.loaded) return
+        state = change(state)
         wordsChanged = true
         scheduleSave()
     }
 
     private fun changeDetails(change: (EditorState) -> EditorState) {
-        if (!_state.value.loaded) return
-        _state.update(change)
+        if (!state.loaded) return
+        state = change(state)
         detailsChanged = true
         scheduleSave()
     }
@@ -234,7 +255,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Saves the note as it is now. The save itself runs on its own, so leaving the note can't cut it short. */
     private fun saveSnapshot() {
-        val s = _state.value
+        val s = state
         val words = wordsChanged
         val details = detailsChanged
         wordsChanged = false
@@ -251,7 +272,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             val now = System.currentTimeMillis()
             dao.upsert(s.toNote(updatedAt = if (words || existing == null) now else existing.updatedAt))
         }
-        if (s.id == _state.value.id) stored = true
+        if (s.id == state.id) stored = true
     }
 
     private fun newItem(text: String) = EditItem(nextKey++, text, false)

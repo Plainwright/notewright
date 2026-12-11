@@ -24,6 +24,10 @@
     <string name="no_color_notes">No notes in this colour</string>
     <string name="showing_color">Showing %1$s</string>
     <string name="show_all_colors">Show all colours</string>
+    <!-- What tapping a note does, read out by TalkBack: "Double-tap to open". -->
+    <string name="open_note">open</string>
+    <string name="select_note">select</string>
+    <string name="deselect_note">deselect</string>
 
     <!-- New note -->
     <string name="new_note">New note</string>
@@ -91,7 +95,7 @@
     <string name="body_hint">Write something</string>
     <string name="item_hint">List item</string>
     <string name="add_item">Add item</string>
-    <string name="remove_item">Remove item</string>
+    <string name="remove_named_item">Remove %1$s</string>
     <plurals name="ticked_count">
         <item quantity="one">%d ticked item</item>
         <item quantity="other">%d ticked items</item>
@@ -120,6 +124,7 @@
         <item quantity="other">Deleted for good in %d days</item>
     </plurals>
     <string name="restore">Restore</string>
+    <string name="restore_or_delete">restore or delete</string>
     <string name="delete_forever">Delete for good</string>
     <string name="trashed_note_body">Restore it to where it was, or delete it for good. Deleting for good can\'t be undone.</string>
 

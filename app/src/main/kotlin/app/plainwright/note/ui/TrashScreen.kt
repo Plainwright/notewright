@@ -68,34 +68,37 @@ fun TrashScreen(vm: NotesViewModel, onBack: () -> Unit) {
             return@Scaffold
         }
         val now = System.currentTimeMillis()
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            item(key = "info") {
-                Text(
-                    stringResource(R.string.trash_info),
-                    modifier = Modifier.padding(bottom = 4.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (notes.isEmpty()) {
-                item(key = "empty") { EmptyState(stringResource(R.string.trash_is_empty), null) }
-            }
-            items(notes, key = { it.id }) { note ->
-                val days = Trash.daysLeft(note.deletedAt ?: now, now)
-                NoteCard(
-                    note = note,
-                    now = now,
-                    grid = false,
-                    selected = false,
-                    onClick = { chosenId = note.id },
-                    onLongClick = null,
-                    footer = pluralStringResource(R.plurals.days_left, days, days),
-                    modifier = Modifier.animateItem(),
-                )
+        ReadableWidth(Modifier.fillMaxSize().padding(padding)) { side ->
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = side, end = side, top = 4.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                item(key = "info") {
+                    Text(
+                        stringResource(R.string.trash_info),
+                        modifier = Modifier.padding(bottom = 4.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (notes.isEmpty()) {
+                    item(key = "empty") { EmptyState(stringResource(R.string.trash_is_empty), null) }
+                }
+                items(notes, key = { it.id }) { note ->
+                    val days = Trash.daysLeft(note.deletedAt ?: now, now)
+                    NoteCard(
+                        note = note,
+                        now = now,
+                        grid = false,
+                        selected = false,
+                        onClick = { chosenId = note.id },
+                        onLongClick = null,
+                        onClickLabel = stringResource(R.string.restore_or_delete),
+                        footer = pluralStringResource(R.plurals.days_left, days, days),
+                        modifier = Modifier.animateItem(),
+                    )
+                }
             }
         }
     }
