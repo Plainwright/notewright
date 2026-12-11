@@ -1,11 +1,11 @@
 package app.plainwright.note.ui
 
+import androidx.annotation.ColorRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -29,31 +30,36 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.plainwright.note.R
 
-/** The eight note colours. Soft in light mode, deep in dark mode, so text stays easy to read on both. */
+/**
+ * The eight note colours. Soft in light mode, deep in dark mode, so text stays easy to read on both. They live in
+ * colour resources (values and values-night) so the home-screen widgets show exactly the same colours.
+ */
 object NoteColors {
-    data class Swatch(val light: Color, val dark: Color, @param:StringRes val name: Int)
+    data class Swatch(@param:ColorRes val color: Int, @param:StringRes val name: Int)
 
     /** Index 0 is "no colour"; a note's colour field is an index into this list. */
     val all = listOf(
-        Swatch(Color.Unspecified, Color.Unspecified, R.string.color_none),
-        Swatch(Color(0xFFF7D6D2), Color(0xFF5A2A26), R.string.color_red),
-        Swatch(Color(0xFFFADFC2), Color(0xFF5C3A1D), R.string.color_orange),
-        Swatch(Color(0xFFF5EBAF), Color(0xFF544D1F), R.string.color_yellow),
-        Swatch(Color(0xFFDCEBC5), Color(0xFF33461F), R.string.color_green),
-        Swatch(Color(0xFFCCEAE3), Color(0xFF1E4740), R.string.color_teal),
-        Swatch(Color(0xFFD3E1F4), Color(0xFF233A56), R.string.color_blue),
-        Swatch(Color(0xFFE2D8F2), Color(0xFF3B2E54), R.string.color_purple),
-        Swatch(Color(0xFFE3E0D9), Color(0xFF3A3731), R.string.color_gray),
+        Swatch(R.color.note_bg_0, R.string.color_none),
+        Swatch(R.color.note_bg_1, R.string.color_red),
+        Swatch(R.color.note_bg_2, R.string.color_orange),
+        Swatch(R.color.note_bg_3, R.string.color_yellow),
+        Swatch(R.color.note_bg_4, R.string.color_green),
+        Swatch(R.color.note_bg_5, R.string.color_teal),
+        Swatch(R.color.note_bg_6, R.string.color_blue),
+        Swatch(R.color.note_bg_7, R.string.color_purple),
+        Swatch(R.color.note_bg_8, R.string.color_gray),
     )
+
+    /** The colour resource for colour [index]; an unknown index counts as no colour. */
+    @ColorRes
+    fun resource(index: Int): Int = (all.getOrNull(index) ?: all[0]).color
 }
 
-/** The background of a note in colour [index]; notes without a colour use the card colour. */
+/** The background of a note in colour [index]; in the app, notes without a colour use the card colour. */
 @Composable
-fun noteBackground(index: Int): Color {
-    val swatch = NoteColors.all.getOrNull(index) ?: NoteColors.all[0]
-    val c = if (isSystemInDarkTheme()) swatch.dark else swatch.light
-    return if (c == Color.Unspecified) MaterialTheme.colorScheme.surfaceContainer else c
-}
+fun noteBackground(index: Int): Color =
+    if (index in 1..NoteColors.all.lastIndex) colorResource(NoteColors.all[index].color)
+    else MaterialTheme.colorScheme.surfaceContainer
 
 /** A row of round colour buttons. [selected] is the chosen index, or null for none. */
 @Composable

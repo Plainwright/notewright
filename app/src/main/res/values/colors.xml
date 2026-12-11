@@ -3,4 +3,23 @@
     <color name="note_green">#65A30D</color>
     <color name="paper">#F2EEE6</color>
     <color name="night">#1B1915</color>
+
+    <!--
+        Note colours, soft in light mode and deep in dark mode (values-night), so text stays easy to read on both.
+        0 is "no colour"; 1 to 8 are red, orange, yellow, green, teal, blue, purple and grey. The app and the
+        home-screen widgets both use these.
+    -->
+    <color name="note_bg_0">#FBF9F4</color>
+    <color name="note_bg_1">#F7D6D2</color>
+    <color name="note_bg_2">#FADFC2</color>
+    <color name="note_bg_3">#F5EBAF</color>
+    <color name="note_bg_4">#DCEBC5</color>
+    <color name="note_bg_5">#CCEAE3</color>
+    <color name="note_bg_6">#D3E1F4</color>
+    <color name="note_bg_7">#E2D8F2</color>
+    <color name="note_bg_8">#E3E0D9</color>
+
+    <!-- Widget text on a note colour. -->
+    <color name="widget_text">#15130F</color>
+    <color name="widget_text_muted">#4A463F</color>
 </resources>

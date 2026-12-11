@@ -14,7 +14,6 @@ import app.plainwright.note.model.ChecklistItem
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 
@@ -32,6 +31,8 @@ data class EditorState(
     val pinned: Boolean = false,
     val archived: Boolean = false,
     val createdAt: Long = 0,
+    /** The note was asked for but is in the Trash (opened from a widget a moment after it was trashed). */
+    val gone: Boolean = false,
 ) {
     val isBlank: Boolean
         get() = title.isBlank() && when (kind) {
@@ -49,9 +50,14 @@ data class EditorState(
 /**
  * Edits one note at a time and saves as you type. There is no Save button: leaving the note keeps it,
  * and a note left empty is not kept.
+ *
+ * Saves run in the app's own scope, not this screen's, so they finish even when the screen closes right after,
+ * as it does when a note shared from another app is left.
  */
 class EditorViewModel(app: Application) : AndroidViewModel(app) {
-    private val dao = (app as NoteWrightApp).database.notes()
+    private val nw = app as NoteWrightApp
+    private val dao = nw.database.notes()
+    private val saves = nw.scope
 
     /**
      * The note as it is being edited. This is Compose state, not a Flow: text fields must see each change in the
@@ -66,11 +72,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private var wordsChanged = false
     private var detailsChanged = false
     /** Saves run one at a time, in order, so an older copy never overwrites a newer one. */
-    private val writeLock = Mutex()
+    private val writeLock = nw.writeLock
 
     /** Opens note [id]. If it doesn't exist yet, starts a new note of [newKind] with that id. */
     fun open(id: String, newKind: NoteKind) {
         if (state.id == id) return
+        // Keep what was typed in the note open before, if another one opens without leaving it first.
+        if (state.loaded) saveNow()
         saveJob?.cancel()
         wordsChanged = false
         detailsChanged = false
@@ -80,6 +88,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             // Wait for saves still running, so a note left a moment ago opens with its latest words.
             val note = writeLock.withLock { dao.get(id) }
             if (state.id != id) return@launch
+            if (note?.deletedAt != null) {
+                // Never edit a trashed note here: saving it would quietly take it out of the Trash.
+                state = EditorState(id = id, gone = true)
+                return@launch
+            }
             stored = note != null
             state = note?.toState() ?: EditorState(
                 id = id,
@@ -157,9 +170,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val s = state
         if (!s.loaded || s.isBlank) return
         val now = System.currentTimeMillis()
-        viewModelScope.launch {
+        saves.launch {
             writeLock.withLock { dao.upsert(s.toNote(id = UUID.randomUUID().toString(), createdAt = now, updatedAt = now)) }
         }
+    }
+
+    /** Saves [note], made outside the editor from text another app shared, before the editor opens it. */
+    fun saveNew(note: Note) {
+        saves.launch { writeLock.withLock { dao.upsert(note) } }
     }
 
     /** Saves straight away, for example when the app goes to the background. */
@@ -180,7 +198,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val details = detailsChanged
         reset()
         if (!s.loaded) return
-        viewModelScope.launch {
+        saves.launch {
             if (s.isBlank) {
                 if (wasStored) {
                     writeLock.withLock { dao.moveToTrash(listOf(s.id), System.currentTimeMillis()) }
@@ -200,7 +218,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         reset()
         if (!s.loaded) return false
         if (!wasStored && s.isBlank) return false
-        viewModelScope.launch {
+        saves.launch {
             writeLock.withLock {
                 if (!wasStored) dao.upsert(s.toNote(updatedAt = System.currentTimeMillis()))
                 dao.moveToTrash(listOf(s.id), System.currentTimeMillis())
@@ -220,7 +238,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val words = wordsChanged
         reset()
         if (!s.loaded || s.isBlank) return false
-        viewModelScope.launch { persist(s.copy(archived = archived), words, details = true, wasStored = wasStored) }
+        saves.launch { persist(s.copy(archived = archived), words, details = true, wasStored = wasStored) }
         return true
     }
 
@@ -261,7 +279,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         wordsChanged = false
         detailsChanged = false
         val wasStored = stored
-        viewModelScope.launch { persist(s, words, details, wasStored) }
+        saves.launch { persist(s, words, details, wasStored) }
     }
 
     /** Writes [s] unless it's empty or unchanged. Pinning or colouring keeps the "last changed" date. */

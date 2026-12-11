@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="note_bg_0">#26231E</color>
+    <color name="note_bg_1">#5A2A26</color>
+    <color name="note_bg_2">#5C3A1D</color>
+    <color name="note_bg_3">#544D1F</color>
+    <color name="note_bg_4">#33461F</color>
+    <color name="note_bg_5">#1E4740</color>
+    <color name="note_bg_6">#233A56</color>
+    <color name="note_bg_7">#3B2E54</color>
+    <color name="note_bg_8">#3A3731</color>
+
+    <color name="widget_text">#F2EEE6</color>
+    <color name="widget_text_muted">#CFC9BD</color>
+</resources>
