@@ -90,6 +90,7 @@ object Backup {
         createdAt = createdAt,
         updatedAt = updatedAt,
         deletedAt = deletedAt,
+        reminderAt = reminderAt,
     )
 
     private fun BackupNote.toNote() = Note(
@@ -103,6 +104,8 @@ object Backup {
         updatedAt = updatedAt,
         deletedAt = deletedAt,
         archived = archived,
+        // A note in the Trash never has a reminder.
+        reminderAt = reminderAt.takeIf { deletedAt == null },
     )
 
     private const val MAX_COLOR = 8
@@ -126,8 +129,12 @@ data class RestorePlan(val write: List<Note>, val added: Int, val updated: Int, 
 /**
  * Restoring never deletes anything. A note the phone doesn't have is added. A note on both keeps the copy
  * that changed last (by `updatedAt`); when the phone's copy is as new or newer, it stays as it is.
+ *
+ * Reminders: a restored note keeps its reminder only while that is still to come at [now], so an old backup
+ * doesn't set off reminders that went off long ago. When the backup's newer copy has no reminder to come but the
+ * phone's copy has, the phone's reminder is kept: a reminder you still expect is never lost.
  */
-fun planRestore(phone: List<Note>, backup: List<Note>): RestorePlan {
+fun planRestore(phone: List<Note>, backup: List<Note>, now: Long = System.currentTimeMillis()): RestorePlan {
     val byId = phone.associateBy { it.id }
     val write = mutableListOf<Note>()
     var added = 0
@@ -136,13 +143,20 @@ fun planRestore(phone: List<Note>, backup: List<Note>): RestorePlan {
     for (note in backup) {
         val mine = byId[note.id]
         when {
-            mine == null -> { write += note; added++ }
-            note.updatedAt > mine.updatedAt -> { write += note; updated++ }
+            mine == null -> { write += note.copy(reminderAt = note.upcomingReminder(now)); added++ }
+            note.updatedAt > mine.updatedAt -> {
+                val reminder = if (note.deletedAt != null) null else note.upcomingReminder(now) ?: mine.upcomingReminder(now)
+                write += note.copy(reminderAt = reminder)
+                updated++
+            }
             else -> unchanged++
         }
     }
     return RestorePlan(write, added, updated, unchanged)
 }
+
+/** This note's reminder if it is still to come at [now] and the note isn't in the Trash. */
+private fun Note.upcomingReminder(now: Long): Long? = reminderAt?.takeIf { it > now && deletedAt == null }
 
 @Serializable
 private data class BackupFile(
@@ -170,4 +184,6 @@ private data class BackupNote(
     val updatedAt: Long,
     /** When the note went to the Trash, or null. */
     val deletedAt: Long? = null,
+    /** When to remind you of the note, or null. Added in NoteWright 0.0.6; older backups simply don't have it. */
+    val reminderAt: Long? = null,
 )

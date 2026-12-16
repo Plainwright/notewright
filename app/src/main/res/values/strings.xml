@@ -110,6 +110,39 @@
     <string name="add_to_home_screen">Add to home screen</string>
     <string name="untitled">Untitled</string>
 
+    <!-- Reminders -->
+    <string name="add_reminder">Add reminder</string>
+    <!-- A reminder on a note: "Reminder: Tomorrow, 09:00". -->
+    <string name="reminder_named">Reminder: %1$s</string>
+    <!-- When a reminder goes off: "Tomorrow, 09:00", "Wed 23 Dec, 18:00". -->
+    <string name="reminder_day_time">%1$s, %2$s</string>
+    <string name="tomorrow">Tomorrow</string>
+    <string name="remind_me">Remind me</string>
+    <string name="remind_later_today">Later today</string>
+    <string name="remind_tomorrow">Tomorrow morning</string>
+    <string name="remind_next_week">Next week</string>
+    <string name="remind_pick">Pick a date and time</string>
+    <string name="change_reminder">change the reminder</string>
+    <string name="remove_reminder">Remove reminder</string>
+    <string name="reminder_removed">Reminder removed</string>
+    <string name="reminder_pick_date">Remind me on</string>
+    <string name="reminder_pick_time">At what time?</string>
+    <string name="reminder_next">Next</string>
+    <string name="reminder_set">Set reminder</string>
+    <string name="reminder_in_past">That time has already passed. Pick a later one.</string>
+    <string name="reminders_late">Android may show reminders a few minutes late.</string>
+    <string name="reminders_allow_on_time">Allow on-time reminders</string>
+    <string name="notifications_off_short">Notifications are off for NoteWright, so reminders can\'t show.</string>
+    <string name="notifications_off_title">Notifications are off</string>
+    <string name="notifications_off_body">NoteWright shows reminders as notifications, and notifications are off for it. The reminder is kept on the note, but it can\'t show until you allow notifications for NoteWright in your phone\'s settings.</string>
+    <string name="open_settings">Open settings</string>
+    <string name="not_now">Not now</string>
+    <string name="reminder_channel">Reminders</string>
+    <string name="reminder_channel_description">A note or checklist you asked to be reminded of, at the time you chose.</string>
+    <!-- What a reminder says on a locked phone set to hide private content. -->
+    <string name="reminder_public_title">NoteWright reminder</string>
+    <string name="reminder_public_text">Unlock to see the note</string>
+
     <!-- Text shared from another app -->
     <string name="share_nothing">Nothing to keep: no text was shared</string>
 

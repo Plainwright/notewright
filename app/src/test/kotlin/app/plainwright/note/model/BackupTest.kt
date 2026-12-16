@@ -108,4 +108,61 @@ class BackupTest {
         assertEquals(0, notes[0].color)
         assertEquals("newer", notes[1].body)
     }
+
+    @Test
+    fun remindersAreBackedUpAndRestored() {
+        val withReminder = notes + Note("r", title = "Call the dentist", createdAt = 4, updatedAt = 40, reminderAt = 2_000_000_000_000)
+        val text = Backup.write(withReminder, "0.0.6", now = 1_765_324_800_000)
+        assertTrue(text.contains("\"reminderAt\": 2000000000000"))
+        assertEquals(withReminder, (Backup.read(text) as ReadResult.Ok).notes)
+    }
+
+    @Test
+    fun olderBackupsWithoutRemindersStillRead() {
+        val text = """
+            {"format": "plainwright-backup", "formatVersion": 1, "app": "notewright", "appVersion": "0.0.5",
+             "notes": [{"id": "a", "title": "Old", "createdAt": 1, "updatedAt": 2}]}
+        """.trimIndent()
+        assertEquals(null, (Backup.read(text) as ReadResult.Ok).notes.single().reminderAt)
+    }
+
+    @Test
+    fun aTrashedNoteInABackupHasNoReminder() {
+        val text = """
+            {"format": "plainwright-backup", "formatVersion": 1, "app": "notewright",
+             "notes": [{"id": "a", "createdAt": 1, "updatedAt": 2, "deletedAt": 3, "reminderAt": 2000000000000}]}
+        """.trimIndent()
+        assertEquals(null, (Backup.read(text) as ReadResult.Ok).notes.single().reminderAt)
+    }
+
+    @Test
+    fun restoreKeepsOnlyRemindersStillToCome() {
+        val now = 1_000L
+        val backup = listOf(
+            Note("past", createdAt = 1, updatedAt = 10, reminderAt = 500),
+            Note("future", createdAt = 1, updatedAt = 10, reminderAt = 5_000),
+        )
+        val plan = planRestore(emptyList(), backup, now)
+        assertEquals(mapOf("past" to null, "future" to 5_000L), plan.write.associate { it.id to it.reminderAt })
+    }
+
+    @Test
+    fun restoreNeverLosesAReminderThePhoneStillExpects() {
+        val now = 1_000L
+        val phone = listOf(
+            Note("a", title = "phone", createdAt = 1, updatedAt = 5, reminderAt = 9_000),
+            Note("b", title = "phone", createdAt = 1, updatedAt = 5, reminderAt = 9_000),
+            Note("c", title = "phone", createdAt = 1, updatedAt = 5, reminderAt = 9_000),
+        )
+        val backup = listOf(
+            // Newer copy without a reminder: the phone's reminder stays.
+            Note("a", title = "backup", createdAt = 1, updatedAt = 10),
+            // Newer copy with its own reminder to come: that one counts.
+            Note("b", title = "backup", createdAt = 1, updatedAt = 10, reminderAt = 7_000),
+            // Newer copy in the Trash: no reminder.
+            Note("c", title = "backup", createdAt = 1, updatedAt = 10, deletedAt = 8, reminderAt = 7_000),
+        )
+        val written = planRestore(phone, backup, now).write.associate { it.id to it.reminderAt }
+        assertEquals(mapOf("a" to 9_000L, "b" to 7_000L, "c" to null), written)
+    }
 }

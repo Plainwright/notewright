@@ -3,6 +3,43 @@
 Everything added, changed or removed in NoteWright, newest first.
 Versions follow major.minor.patch. 1.0.0 will be the first public release, as part of Plainwright 1.0.
 
+## [0.0.6] - 2026-12-16
+
+Reminders: a note or checklist can remind you at a date and time.
+
+### Added
+- Reminders. Tap the bell in a note's top bar and pick Later today (18:00, offered until 17:00), Tomorrow morning
+  (09:00), Next week (09:00 a week from today), or a date and time of your own. A time that has already passed
+  can't be picked. A note with nothing in it can't have a reminder.
+- At that time a notification shows the note's title and its first lines, or a checklist's items still to do.
+  Tap it to open the note. On a locked phone set to hide private content, it says only "NoteWright reminder".
+- The reminder shows under the note's title and on the note in the list, the grid and the Archive, as
+  "Tomorrow, 09:00" or "Wed 23 Dec, 18:00". Tap it to change it, or × to remove it, with Undo.
+- Once a reminder has gone off it leaves the note, and opening the note clears its notification.
+- Reminders survive a phone restart and NoteWright updates. A reminder whose time passed while the phone was off
+  shows once the phone is on again and unlocked.
+- Moving a note to the Trash removes its reminder, and its notification if one is showing. Undo straight away puts
+  the reminder back if its time is still to come. Restoring a note from the Trash later doesn't.
+- Backups now include reminders. Restoring a backup keeps only reminders still to come, so an old backup doesn't
+  set off reminders that went off long ago, and it never takes away a reminder the phone is still waiting for.
+
+### Changed
+- The notes database moves to version 3 (a new "reminderAt" column). Notes from 0.0.5 move over unchanged.
+- Backups from 0.0.5 and earlier restore as before; older NoteWright versions skip the new reminder field.
+
+### Permissions
+NoteWright still has no internet access. These three are new, all for reminders:
+- **Show notifications** (`POST_NOTIFICATIONS`). Asked on Android 13 and newer, once: the first time you set a
+  reminder, never at start. If you say no, NoteWright says plainly that the reminder is kept but can't show, with a
+  button to Android's notification settings. It doesn't ask again. Older Android versions don't ask.
+- **Run at startup** (`RECEIVE_BOOT_COMPLETED`). Never asked: Android grants it on install. Android forgets every
+  alarm when the phone restarts; this lets NoteWright set its reminders again.
+- **Alarms & reminders** (`SCHEDULE_EXACT_ALARM`). Never asked. It makes reminders come to the minute.
+  Android 9 to 11 don't need it, and Android 12 and 13 allow it on install. Android 14 and newer leave it off; then
+  reminders still come, but may be a few minutes late (NoteWright plans its alarms so that Android's delay stays
+  under about 10 minutes). The reminder sheet then offers Allow on-time reminders, which opens Android's own page
+  for it. NoteWright doesn't use the alarm-clock permission Android keeps for alarm and calendar apps.
+
 ## [0.0.5] - 2026-12-11
 
 Widgets and sharing, so notes reach the home screen and other apps.

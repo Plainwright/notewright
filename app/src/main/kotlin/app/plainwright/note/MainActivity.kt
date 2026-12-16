@@ -119,11 +119,11 @@ class MainActivity : ComponentActivity() {
                             newKind = NoteKind.valueOf(kind),
                             vm = editor,
                             onClose = { leaveNote() },
-                            onEmptyTrashed = { trashedId ->
-                                message = NoteMessage(setOf(trashedId), NoteMessage.Kind.EMPTY_TRASHED)
+                            onEmptyTrashed = { trashedId, reminder ->
+                                message = NoteMessage(setOf(trashedId), NoteMessage.Kind.EMPTY_TRASHED, reminderOf(trashedId, reminder))
                             },
-                            onTrashed = { trashedId ->
-                                message = NoteMessage(setOf(trashedId), NoteMessage.Kind.TRASHED)
+                            onTrashed = { trashedId, reminder ->
+                                message = NoteMessage(setOf(trashedId), NoteMessage.Kind.TRASHED, reminderOf(trashedId, reminder))
                                 leaveNote(resources.getQuantityString(R.plurals.moved_to_trash, 1))
                             },
                             onArchived = { archivedId, archived ->
@@ -157,6 +157,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun reminderOf(id: String, at: Long?): Map<String, Long> = if (at == null) emptyMap() else mapOf(id to at)
+
     /** The screen to start on for [intent], or null for the notes list. */
     private fun startFor(intent: Intent): Start? = when (intent.action) {
         ACTION_OPEN_NOTE -> intent.getStringExtra(EXTRA_NOTE_ID)
@@ -188,7 +190,7 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
-        /** Opens the note in [EXTRA_NOTE_ID]; a Note widget's tap. */
+        /** Opens the note in [EXTRA_NOTE_ID]: a Note widget's tap, or a reminder's. */
         const val ACTION_OPEN_NOTE = "app.plainwright.note.action.OPEN_NOTE"
 
         /** Start a new note or checklist: the Quick add widget and the app icon's shortcuts (res/xml/shortcuts.xml). */

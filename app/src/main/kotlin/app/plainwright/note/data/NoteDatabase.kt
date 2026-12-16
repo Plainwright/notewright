@@ -10,13 +10,14 @@ import androidx.room.RoomDatabase
  * The notes, stored only on this phone.
  *
  * Every version's layout is kept in app/schemas. Never change an old version: add a migration instead, so the
- * notes people already have move forward. Version 2 (NoteWright 0.0.3) added the `archived` column.
+ * notes people already have move forward. Version 2 (NoteWright 0.0.3) added the `archived` column, version 3
+ * (NoteWright 0.0.6) the `reminderAt` column.
  */
 @Database(
     entities = [Note::class],
-    version = 2,
+    version = 3,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 abstract class NoteDatabase : RoomDatabase() {
     abstract fun notes(): NoteDao
