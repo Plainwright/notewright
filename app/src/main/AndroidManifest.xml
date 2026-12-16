@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- NoteWright asks for no permissions at all, not even internet access. -->
+<!-- NoteWright has no internet access. Its only permissions are for reminders. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Reminders show as notifications. Android 13 and newer ask you, the first time you set a reminder. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Android forgets alarms when the phone restarts; this lets NoteWright set its reminders again. Never asked. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Reminders to the minute. Android 12 and 13 allow it by themselves; on 14 and newer it stays off unless you
+         turn on "Alarms & reminders" for NoteWright, and reminders then come a few minutes late. Never asked. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <application
         android:name=".NoteWrightApp"
@@ -72,5 +80,22 @@
         <receiver
             android:name=".widget.WidgetPinned"
             android:exported="false" />
+
+        <!-- A reminder's alarm. Only NoteWright's own alarms reach it. -->
+        <receiver
+            android:name=".reminder.ReminderAlarmReceiver"
+            android:exported="false" />
+
+        <!-- Sets reminders again after a restart or an update, or once they may be exact. Android's own
+             broadcasts reach it although it isn't exported; other apps can't. -->
+        <receiver
+            android:name=".reminder.ReminderRestartReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

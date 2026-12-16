@@ -1,8 +1,12 @@
 package app.plainwright.note.ui
 
+import android.Manifest
 import android.content.ComponentName
 import android.content.Intent
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,11 +33,13 @@ import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.NotificationAdd
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Unarchive
@@ -45,8 +51,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -69,6 +77,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -86,12 +95,13 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import app.plainwright.note.MainActivity
 import app.plainwright.note.R
 import app.plainwright.note.data.NoteKind
+import app.plainwright.note.reminder.Reminders
 import app.plainwright.note.widget.NoteWidgets
 import kotlinx.coroutines.launch
 
 /**
- * Writes one note or checklist. Back saves and leaves; Share sits in the top bar, and the ⋯ button holds
- * everything else, with Move to Trash last and in red.
+ * Writes one note or checklist. Back saves and leaves; Remind me, pin and Share sit in the top bar, and the ⋯
+ * button holds everything else, with Move to Trash last and in red.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -100,8 +110,10 @@ fun EditorScreen(
     newKind: NoteKind,
     vm: EditorViewModel,
     onClose: () -> Unit,
-    onEmptyTrashed: (String) -> Unit,
-    onTrashed: (String) -> Unit,
+    /** A saved note was emptied and left, so it went to the Trash; with the reminder it had, for Undo. */
+    onEmptyTrashed: (String, Long?) -> Unit,
+    /** The note went to the Trash; with the reminder it had, for Undo. */
+    onTrashed: (String, Long?) -> Unit,
     /** The note went into the Archive (true) or came out of it (false), and the editor closed. */
     onArchived: (String, Boolean) -> Unit,
 ) {
@@ -110,9 +122,47 @@ fun EditorScreen(
 
     val state = vm.state
     var showActions by rememberSaveable { mutableStateOf(false) }
+    var showReminder by rememberSaveable { mutableStateOf(false) }
+    var pickingReminder by rememberSaveable { mutableStateOf(false) }
+    var notificationsOff by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val res = LocalResources.current
+
+    // Android 13 and newer ask before an app may show notifications. NoteWright asks once, the first time a
+    // reminder is set, and says plainly what a "no" means.
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) notificationsOff = true
+    }
+
+    /** Sets the reminder; the first time, asks to show notifications, and says so if they're off. */
+    fun remindAt(at: Long) {
+        showReminder = false
+        pickingReminder = false
+        vm.setReminder(at)
+        if (Reminders.canNotify(context)) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !vm.askedForNotifications) {
+            vm.askedForNotifications = true
+            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            notificationsOff = true
+        }
+    }
+
+    fun removeReminder() {
+        val old = state.reminderAt ?: return
+        showReminder = false
+        vm.setReminder(null)
+        scope.launch {
+            val result = snackbar.showSnackbar(
+                res.getString(R.string.reminder_removed),
+                res.getString(R.string.undo),
+                duration = SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed && old > System.currentTimeMillis()) vm.setReminder(old)
+        }
+    }
 
     fun leave() {
         vm.close(onEmptyTrashed)
@@ -147,6 +197,17 @@ fun EditorScreen(
                 },
                 title = {},
                 actions = {
+                    val reminder = state.reminderAt
+                    IconButton(onClick = { showReminder = true }, enabled = state.loaded && !state.isBlank) {
+                        Icon(
+                            if (reminder != null) Icons.Filled.NotificationsActive else Icons.Outlined.NotificationAdd,
+                            contentDescription = if (reminder != null) {
+                                stringResource(R.string.reminder_named, reminderText(reminder, System.currentTimeMillis()))
+                            } else {
+                                stringResource(R.string.add_reminder)
+                            },
+                        )
+                    }
                     IconButton(onClick = vm::togglePinned, enabled = state.loaded) {
                         Icon(
                             if (state.pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
@@ -224,6 +285,14 @@ fun EditorScreen(
                     },
                     modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 )
+                state.reminderAt?.let { at ->
+                    ReminderChip(
+                        at = at,
+                        onChange = { showReminder = true },
+                        onRemove = ::removeReminder,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                }
 
                 when (state.kind) {
                     NoteKind.TEXT -> PlainField(
@@ -376,10 +445,34 @@ fun EditorScreen(
                 ) {
                     showActions = false
                     val id = state.id
-                    if (vm.moveToTrash()) onTrashed(id) else onClose()
+                    val reminder = state.reminderAt
+                    if (vm.moveToTrash()) onTrashed(id, reminder) else onClose()
                 }
             }
         }
+    }
+
+    if (showReminder && state.loaded) {
+        ReminderSheet(
+            current = state.reminderAt,
+            onPick = ::remindAt,
+            onPickDate = {
+                showReminder = false
+                pickingReminder = true
+            },
+            onRemove = ::removeReminder,
+            onDismiss = { showReminder = false },
+        )
+    }
+    if (pickingReminder && state.loaded) {
+        ReminderPicker(
+            current = state.reminderAt,
+            onSet = ::remindAt,
+            onDismiss = { pickingReminder = false },
+        )
+    }
+    if (notificationsOff) {
+        NotificationsOffDialog(onDismiss = { notificationsOff = false })
     }
 }
 

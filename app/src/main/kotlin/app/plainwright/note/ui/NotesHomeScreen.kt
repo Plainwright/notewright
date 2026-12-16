@@ -179,9 +179,10 @@ fun NotesHomeScreen(
                     },
                     onTrash = {
                         val ids = selected
+                        val reminders = remindersOf(list?.notes, ids)
                         vm.moveToTrash(ids)
                         selected = emptySet()
-                        scope.announce(NoteMessage(ids, NoteMessage.Kind.TRASHED), snackbar, res, vm)
+                        scope.announce(NoteMessage(ids, NoteMessage.Kind.TRASHED, reminders), snackbar, res, vm)
                     },
                 )
                 searching -> SearchBar(

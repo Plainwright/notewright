@@ -24,7 +24,7 @@ writes its own code, uses its own icon and colours, and words things in its own 
 | Colour a note from a row of swatches; filter the list by colour | ColorNote (nine colours and none) | Eight colours and none, soft in light mode and deep in dark mode. **0.0.2** |
 | Search sits at the top: a search icon in Evernote's top bar, a search tab with the field at the top in ColorNote | both | Search icon in the top bar; searches titles and text as you type. **0.0.2** |
 | Select several notes, then act on all of them: from the list's ⋯ menu in Evernote, by long-press in ColorNote | both | Long-press starts selection: pin, colour, archive, Trash. The bar shows just the number. **0.0.2**, number **0.0.4** |
-| In a note: a back arrow on the left; Share and a ⋯ button on the right of the top bar | Evernote | Back on the left; pin, **Share** and ⋯ on the right. **0.0.2**, Share in the top bar **0.0.5** |
+| In a note: a back arrow on the left; Share and a ⋯ button on the right of the top bar | Evernote | Back on the left; reminder bell, pin, **Share** and ⋯ on the right. **0.0.2**, Share in the top bar **0.0.5**, bell **0.0.6** |
 | The ⋯ actions sheet in a note starts with Share, offers a copy, pinning and putting the note on the home screen, and ends with Move to Trash in red | Evernote | The ⋯ sheet lists colour, pin, turn into a checklist, copy, share, archive, **Add to home screen**, and last and in red Move to Trash. **0.0.2**, home screen **0.0.5** |
 | Ticked checklist items are struck through, on by default | Evernote (a setting) | Ticked items are struck through and move below the open ones. **0.0.2** |
 | Deleted notes go to a Trash first; it sits in a menu, not on the main screen | both (ColorNote's menu page, Evernote's account menu) | Trash in the ⋮ menu keeps notes 30 days. **0.0.2** |
@@ -35,6 +35,7 @@ writes its own code, uses its own icon and colours, and words things in its own 
 | A note you can read without opening the app: a colourable scratch pad on Evernote's home dashboard, sticky-note widgets on the phone's home screen in ColorNote (general use) | both | **Note** widget: one note on the home screen in its own colour, with its checklist ticks; tap it to open the note. Pick the note when you place the widget, or use Add to home screen in the note. It updates as you write. **0.0.5** |
 | A widget's own menu lets you open the notes list or start a new note | Evernote (in-app widgets) | The note widget opens its note; the Quick add widget starts a note or a checklist; tapping a widget whose note is gone lets you pick another. **0.0.5** |
 | Both apps appear in Android's share menu, and text shared from another app becomes a note (general use) | both | Share text or a link to NoteWright from any app: it becomes a new note, saved straight away, and Back returns to the app you came from. **0.0.5** |
+| A note can remind you at a date and time: a notification with the note's title, which opens the note, and a mark on the note in the list (general use) | both | **Bell** in the note's top bar: Later today, Tomorrow morning, Next week, or a date and time you pick. The reminder shows under the title and on the note in the list; tap it to change it, × to remove it. The notification opens the note. **0.0.6** |
 
 ## What people put up with (leave it out)
 
@@ -47,8 +48,8 @@ These are the parts of those apps that NoteWright removes on purpose:
 - Paywalls on first launch and later: weekly and yearly plans, free trials, a "personalised offer" coupon, a welcome
   gift, a yellow trial banner over the home screen and inside notes, and a premium crown tab with yearly and monthly
   plans in ColorNote. Everything in NoteWright is free.
-- Asking for notification permission on first launch, before any reminder exists (ColorNote). NoteWright asks for
-  nothing.
+- Asking for notification permission on first launch, before any reminder exists (ColorNote). NoteWright asks only
+  when you set your first reminder, and if you say no, it says plainly what that means and doesn't ask again.
 - A guided tutorial laid over the empty list (ColorNote). The empty list says in one line how to start.
 - Signing in to back up online, sync on launch, connected calendar accounts and an email address for sending notes
   in. Notes stay on the phone; NoteWright has no internet permission and no account.
@@ -64,7 +65,10 @@ These are the parts of those apps that NoteWright removes on purpose:
 - **0.0.5:** widgets and sharing: a note widget for the home screen and Add to home screen in a
   note, a Quick add widget and app-icon shortcuts for a new note or checklist, a Share button in the note's top bar,
   and text shared from other apps saved as a new note.
-- **Not yet, still to come:** reminders and a calendar (ColorNote), a widget listing recent notes (Evernote's home
+- **0.0.6:** reminders: a note or checklist reminds you at a date and time with a notification that opens it; the
+  reminder shows on the note, can be changed or removed, survives a restart, goes with the note to the Trash, and is
+  kept in backups.
+- **Not yet, still to come:** a calendar and sorting by reminder time (ColorNote), repeating reminders, a widget listing recent notes (Evernote's home
   dashboard has one), widget transparency (ColorNote's settings), hiding note text in widgets once NoteWright can be
   locked (Evernote's passcode settings), lock with fingerprint or PIN, folders, undo and redo (Evernote's note top
   bar), text formatting, a default colour for new notes and a font size setting (ColorNote's settings), more list

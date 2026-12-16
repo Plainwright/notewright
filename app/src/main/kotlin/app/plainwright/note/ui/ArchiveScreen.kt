@@ -98,9 +98,10 @@ fun ArchiveScreen(
                         }
                         IconButton(onClick = {
                             val ids = selected
+                            val reminders = remindersOf(archive, ids)
                             vm.moveToTrash(ids)
                             selected = emptySet()
-                            scope.announce(NoteMessage(ids, NoteMessage.Kind.TRASHED), snackbar, res, vm)
+                            scope.announce(NoteMessage(ids, NoteMessage.Kind.TRASHED, reminders), snackbar, res, vm)
                         }) {
                             Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.move_to_trash))
                         }

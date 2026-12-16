@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.os.Build
 import app.plainwright.note.data.NoteDatabase
 import app.plainwright.note.data.Settings
+import app.plainwright.note.reminder.Reminders
 import app.plainwright.note.widget.NoteWidgets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +32,8 @@ class NoteWrightApp : Application() {
         super.onCreate()
         nightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         NoteWidgets.watch(this)
+        // Android drops alarms when NoteWright is force-stopped or "Alarms & reminders" is turned off; set them again.
+        Reminders.sync(this)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

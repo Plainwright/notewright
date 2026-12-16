@@ -31,4 +31,9 @@ data class Note(
      */
     @ColumnInfo(defaultValue = "0")
     val archived: Boolean = false,
+    /**
+     * When to remind you of this note, or null for no reminder. Added in database version 3. Cleared once the
+     * reminder has gone off, and when the note goes to the Trash. Like pinning, it doesn't change [updatedAt].
+     */
+    val reminderAt: Long? = null,
 )

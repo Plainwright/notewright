@@ -16,6 +16,7 @@ import app.plainwright.note.model.Trash
 import app.plainwright.note.model.ViewMode
 import app.plainwright.note.model.arrange
 import app.plainwright.note.model.planRestore
+import app.plainwright.note.reminder.Reminders
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -93,12 +94,35 @@ class NotesViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setArchived(ids: Set<String>, archived: Boolean) = inChunks(ids) { dao.setArchived(it, archived) }
 
-    fun moveToTrash(ids: Set<String>) {
+    /** Moves notes to the Trash. Their reminders go: a note in the Trash never reminds you. */
+    fun moveToTrash(ids: Set<String>) = launch {
         val now = System.currentTimeMillis()
-        inChunks(ids) { dao.moveToTrash(it, now) }
+        val app = getApplication<Application>()
+        val hadReminders = mutableListOf<String>()
+        db.withTransaction {
+            ids.chunked(CHUNK).forEach {
+                hadReminders += dao.idsWithReminders(it)
+                dao.moveToTrash(it, now)
+            }
+        }
+        Reminders.cancelAlarms(app, hadReminders)
+        Reminders.dismiss(app, ids)
     }
 
-    fun restore(ids: Set<String>) = inChunks(ids) { dao.restore(it) }
+    /**
+     * Takes notes out of the Trash, back to where they were. [reminders] they had before they went there, when
+     * moving them is undone, come back too while they are still to come.
+     */
+    fun restore(ids: Set<String>, reminders: Map<String, Long> = emptyMap()) = launch {
+        val now = System.currentTimeMillis()
+        val back = reminders.filter { (id, at) -> id in ids && at > now }
+        db.withTransaction {
+            ids.chunked(CHUNK).forEach { dao.restore(it) }
+            back.forEach { (id, at) -> dao.setReminder(id, at) }
+        }
+        val app = getApplication<Application>()
+        back.forEach { (id, at) -> Reminders.schedule(app, id, at) }
+    }
 
     fun deleteForever(ids: Set<String>) = inChunks(ids) { dao.deleteForever(it) }
 
@@ -158,6 +182,8 @@ class NotesViewModel(app: Application) : AndroidViewModel(app) {
                 val plan = db.withTransaction {
                     planRestore(dao.all(), result.notes).also { if (it.write.isNotEmpty()) dao.upsertAll(it.write) }
                 }
+                // Restored notes may bring reminders still to come.
+                if (plan.write.isNotEmpty()) Reminders.sync(nw)
                 if (result.notes.isEmpty()) {
                     app.getString(R.string.restore_empty)
                 } else {

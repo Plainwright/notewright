@@ -4,7 +4,7 @@
 
 A free, open-source notes and checklists app for Android, part of [Plainwright](https://plainwright.app): everyday apps with no ads, no paywalls and no account.
 
-> **Status: in development, version 0.0.5.** There is no release yet. Notes, checklists, colours, search, the Archive, the Trash, backup files, home-screen widgets and sharing work. The features below are the plan for Plainwright 1.0 and may change before release.
+> **Status: in development, version 0.0.6.** There is no release yet. Notes, checklists, colours, search, the Archive, the Trash, backup files, home-screen widgets, sharing and reminders work. The features below are the plan for Plainwright 1.0 and may change before release.
 > To hear when it's out, join the list at [plainwright.app](https://plainwright.app/#join).
 
 NoteWright is for quick notes and checklists: shopping lists, ideas, phone numbers, plans. It opens fast, needs no account and keeps every note on your phone.
@@ -20,10 +20,16 @@ It's an alternative to apps like Evernote, ColorNote.
 - Trash that keeps deleted notes for 30 days
 - Home-screen widgets: a note, and quick add
 - Share a note as plain text, and save text shared from other apps
+- Reminders: a note or checklist reminds you at the date and time you pick
 
 ## Requirements
 
-Android 9 or newer. NoteWright asks for no permissions.
+Android 9 or newer. NoteWright has no internet access. Its only permissions are for reminders:
+
+- **Show notifications**: asked on Android 13 and newer, once, the first time you set a reminder.
+- **Run at startup**: never asked; it lets NoteWright set its reminders again after the phone restarts.
+- **Alarms & reminders**: never asked; it makes reminders come to the minute. Android 14 and newer leave it off,
+  and reminders may then come a few minutes late until you allow it from the reminder sheet.
 
 ## Build it yourself
 

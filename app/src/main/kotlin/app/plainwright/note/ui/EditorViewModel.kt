@@ -11,8 +11,10 @@ import app.plainwright.note.data.Note
 import app.plainwright.note.data.NoteKind
 import app.plainwright.note.model.Checklist
 import app.plainwright.note.model.ChecklistItem
+import app.plainwright.note.reminder.Reminders
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
@@ -31,6 +33,11 @@ data class EditorState(
     val pinned: Boolean = false,
     val archived: Boolean = false,
     val createdAt: Long = 0,
+    /**
+     * When the note's reminder goes off, or null. Shown here, but the database holds it: saving the note's words
+     * never writes it, so a reminder that goes off while the note is open stays gone.
+     */
+    val reminderAt: Long? = null,
     /** The note was asked for but is in the Trash (opened from a widget a moment after it was trashed). */
     val gone: Boolean = false,
 ) {
@@ -68,6 +75,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     private var nextKey = 0L
     private var saveJob: Job? = null
+    /** Follows the open note's reminder in the database: it clears itself when it goes off. */
+    private var reminderJob: Job? = null
     private var stored = false
     private var wordsChanged = false
     private var detailsChanged = false
@@ -80,10 +89,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         // Keep what was typed in the note open before, if another one opens without leaving it first.
         if (state.loaded) saveNow()
         saveJob?.cancel()
+        reminderJob?.cancel()
         wordsChanged = false
         detailsChanged = false
         stored = false
         state = EditorState(id = id)
+        // Opening the note answers its reminder, so the notification can go.
+        Reminders.dismiss(nw, listOf(id))
         viewModelScope.launch {
             // Wait for saves still running, so a note left a moment ago opens with its latest words.
             val note = writeLock.withLock { dao.get(id) }
@@ -101,6 +113,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 items = if (newKind == NoteKind.CHECKLIST) listOf(newItem("")) else emptyList(),
                 createdAt = System.currentTimeMillis(),
             )
+            reminderJob = viewModelScope.launch {
+                dao.observeReminder(id).distinctUntilChanged().collect { at ->
+                    if (state.id == id && state.loaded && state.reminderAt != at) state = state.copy(reminderAt = at)
+                }
+            }
         }
     }
 
@@ -149,6 +166,39 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun togglePinned() = changeDetails { it.copy(pinned = !it.pinned) }
 
+    /** NoteWright has already asked once to show notifications; it asks only the first time a reminder is set. */
+    var askedForNotifications: Boolean
+        get() = nw.settings.askedForNotifications
+        set(value) {
+            nw.settings.askedForNotifications = value
+        }
+
+    /**
+     * Sets the note's reminder for [at], or removes it with null. The note is saved first, so it's there to be
+     * reminded of. A note with nothing in it gets no reminder.
+     */
+    fun setReminder(at: Long?) {
+        val s = state
+        if (!s.loaded || (at != null && s.isBlank)) return
+        saveNow()
+        state = s.copy(reminderAt = at)
+        val id = s.id
+        saves.launch {
+            // Waits for the save just started, so a new note is in the database by now.
+            val set = writeLock.withLock {
+                val note = dao.get(id)
+                if (note == null || note.deletedAt != null) {
+                    false
+                } else {
+                    dao.setReminder(id, at)
+                    true
+                }
+            }
+            if (!set) return@launch
+            if (at == null) Reminders.cancel(nw, id) else Reminders.schedule(nw, id, at)
+        }
+    }
+
     /** Turns a note into a checklist (one item per line) or a checklist into a note (one line per item). */
     fun convert() = changeWords { s ->
         when (s.kind) {
@@ -188,9 +238,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Leaves the note: saves it, or, when it was left empty, sends it to the Trash.
-     * [onEmptyTrashed] gets the id of a saved note that was emptied and moved to the Trash.
+     * [onEmptyTrashed] gets the id of a saved note that was emptied and moved to the Trash, and the reminder it lost.
      */
-    fun close(onEmptyTrashed: (String) -> Unit) {
+    fun close(onEmptyTrashed: (String, Long?) -> Unit) {
         saveJob?.cancel()
         val s = state
         val wasStored = stored
@@ -202,10 +252,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             if (s.isBlank) {
                 if (wasStored) {
                     writeLock.withLock { dao.moveToTrash(listOf(s.id), System.currentTimeMillis()) }
-                    onEmptyTrashed(s.id)
+                    Reminders.cancel(nw, s.id)
+                    onEmptyTrashed(s.id, s.reminderAt)
                 }
             } else {
-                persist(s, words, details, wasStored)
+                persist(s, words, details)
             }
         }
     }
@@ -221,8 +272,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         saves.launch {
             writeLock.withLock {
                 if (!wasStored) dao.upsert(s.toNote(updatedAt = System.currentTimeMillis()))
+                // The note's reminder goes with it: a note in the Trash never reminds you.
                 dao.moveToTrash(listOf(s.id), System.currentTimeMillis())
             }
+            Reminders.cancel(nw, s.id)
         }
         return true
     }
@@ -234,15 +287,15 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun setArchived(archived: Boolean): Boolean {
         saveJob?.cancel()
         val s = state
-        val wasStored = stored
         val words = wordsChanged
         reset()
         if (!s.loaded || s.isBlank) return false
-        saves.launch { persist(s.copy(archived = archived), words, details = true, wasStored = wasStored) }
+        saves.launch { persist(s.copy(archived = archived), words, details = true) }
         return true
     }
 
     private fun reset() {
+        reminderJob?.cancel()
         stored = false
         wordsChanged = false
         detailsChanged = false
@@ -278,17 +331,20 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val details = detailsChanged
         wordsChanged = false
         detailsChanged = false
-        val wasStored = stored
-        saves.launch { persist(s, words, details, wasStored) }
+        saves.launch { persist(s, words, details) }
     }
 
     /** Writes [s] unless it's empty or unchanged. Pinning or colouring keeps the "last changed" date. */
-    private suspend fun persist(s: EditorState, words: Boolean, details: Boolean, wasStored: Boolean) {
+    private suspend fun persist(s: EditorState, words: Boolean, details: Boolean) {
         if (!s.loaded || s.isBlank || (!words && !details)) return
         writeLock.withLock {
-            val existing = if (wasStored || stored) dao.get(s.id) else null
+            // Read even for a new note: a save started a moment ago, or a reminder, may have stored it already.
+            val existing = dao.get(s.id)
             val now = System.currentTimeMillis()
-            dao.upsert(s.toNote(updatedAt = if (words || existing == null) now else existing.updatedAt))
+            // The reminder stays as the database has it; only setReminder changes it.
+            dao.upsert(
+                s.toNote(updatedAt = if (words || existing == null) now else existing.updatedAt, reminderAt = existing?.reminderAt),
+            )
         }
         if (s.id == state.id) stored = true
     }
@@ -310,9 +366,15 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         pinned = pinned,
         archived = archived,
         createdAt = createdAt,
+        reminderAt = reminderAt,
     )
 
-    private fun EditorState.toNote(id: String = this.id, createdAt: Long = this.createdAt, updatedAt: Long) = Note(
+    private fun EditorState.toNote(
+        id: String = this.id,
+        createdAt: Long = this.createdAt,
+        updatedAt: Long,
+        reminderAt: Long? = null,
+    ) = Note(
         id = id,
         kind = kind,
         title = title,
@@ -322,5 +384,6 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         createdAt = createdAt,
         updatedAt = updatedAt,
         archived = archived,
+        reminderAt = reminderAt,
     )
 }
