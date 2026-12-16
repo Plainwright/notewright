@@ -4,18 +4,9 @@ NoteWright replaces Evernote and ColorNote for people who only want notes and ch
 should feel at home on day one: the buttons sit where their thumbs expect them and every action works the way
 they already know.
 
-This page is written **clean-room**. It describes how those apps behave and where their buttons sit, from a set of
-screenshots of both apps taken on an Android phone on 10 December 2026 (65 of Evernote, 14 of ColorNote) and from
-using them as a normal user. The screenshots are not kept in this repository. No code, artwork, icons or text was
-copied from either app, and nothing here may be. NoteWright writes its own code, uses its own icon and colours, and
-words things in its own voice.
-
-What the screenshots covered: first launch and sign-up in both apps, Evernote's home screen and its in-app widgets,
-the notes and notebooks lists, a note's top bar and its actions sheet, the view, filter and sort options, the
-settings pages (notes, AI, calendar, passcode), and ColorNote's notes list, its colour, sort and view card, calendar,
-search, menu page and settings. What they did not cover: a written text note or checklist, the phone's own home
-screen with either app's widgets on it, and another app sharing text into either app. Rows below that come from
-general use of the apps say so.
+This page is written **clean-room**. It describes how those apps behave and where their buttons sit, as anyone who
+uses them sees it. No code, artwork, icons or text was copied from either app, and nothing here may be. NoteWright
+writes its own code, uses its own icon and colours, and words things in its own voice.
 
 ## What people already know (keep it)
 
@@ -70,7 +61,7 @@ These are the parts of those apps that NoteWright removes on purpose:
 - **0.0.2:** notes and checklists saved on the phone, list and grid, colours, sort, search, pin, selection, Trash.
 - **0.0.3:** Archive; back up all notes to one JSON file and restore it, merging by the newer copy.
 - **0.0.4:** fixes from daily use: checklist cursor, list position after a note, backup edge cases, TalkBack labels.
-- **0.0.5:** widgets and sharing, from the screenshots: a note widget for the home screen and Add to home screen in a
+- **0.0.5:** widgets and sharing: a note widget for the home screen and Add to home screen in a
   note, a Quick add widget and app-icon shortcuts for a new note or checklist, a Share button in the note's top bar,
   and text shared from other apps saved as a new note.
 - **Not yet, still to come:** reminders and a calendar (ColorNote), a widget listing recent notes (Evernote's home
