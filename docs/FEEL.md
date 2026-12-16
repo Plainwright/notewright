@@ -68,6 +68,8 @@ These are the parts of those apps that NoteWright removes on purpose:
 - **0.0.6:** reminders: a note or checklist reminds you at a date and time with a notification that opens it; the
   reminder shows on the note, can be changed or removed, survives a restart, goes with the note to the Trash, and is
   kept in backups.
+- **0.1.0:** the first test release, with the same features as 0.0.6: the release APK is signed with Plainwright's
+  own key and comes with a SHA-256 checksum, and the store listing is in `fastlane/`. No change to permissions.
 - **Not yet, still to come:** a calendar and sorting by reminder time (ColorNote), repeating reminders, a widget listing recent notes (Evernote's home
   dashboard has one), widget transparency (ColorNote's settings), hiding note text in widgets once NoteWright can be
   locked (Evernote's passcode settings), lock with fingerprint or PIN, folders, undo and redo (Evernote's note top
