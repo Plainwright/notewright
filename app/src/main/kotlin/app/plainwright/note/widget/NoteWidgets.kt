@@ -109,13 +109,14 @@ object NoteWidgets {
         if (ids.isNotEmpty()) update(app, ids)
     }
 
-    private suspend fun draw(context: Context, widgetIds: IntArray, notes: Map<String, Note>) =
+    private suspend fun draw(app: NoteWrightApp, widgetIds: IntArray, notes: Map<String, Note>) =
         withContext(Dispatchers.Default) {
-            val manager = AppWidgetManager.getInstance(context)
+            val manager = AppWidgetManager.getInstance(app)
+            val locked = app.settings.lockOn
             for (widgetId in widgetIds) {
-                val noteId = noteFor(context, widgetId)
-                val content = WidgetContent.of(noteId?.let { notes[it] }, chosen = noteId != null)
-                manager.updateAppWidget(widgetId, views(context, widgetId, content))
+                val noteId = noteFor(app, widgetId)
+                val content = WidgetContent.of(noteId?.let { notes[it] }, chosen = noteId != null, locked = locked)
+                manager.updateAppWidget(widgetId, views(app, widgetId, content))
             }
         }
 
@@ -136,9 +137,18 @@ object NoteWidgets {
                 color = 0
             }
             is WidgetContent.Trashed -> {
-                title = content.title.ifEmpty { res.getString(R.string.untitled) }
+                title = when {
+                    content.title == null -> res.getString(R.string.widget_locked_title)
+                    content.title.isEmpty() -> res.getString(R.string.untitled)
+                    else -> content.title
+                }
                 body = res.getString(R.string.widget_trashed_body)
                 color = 0
+            }
+            is WidgetContent.Locked -> {
+                title = res.getString(R.string.widget_locked_title)
+                body = res.getString(R.string.widget_locked_body)
+                color = content.color
             }
             is WidgetContent.Show -> {
                 title = content.title
@@ -152,7 +162,11 @@ object NoteWidgets {
         views.setTextViewText(R.id.widget_body, body)
         views.setViewVisibility(R.id.widget_body, if (body.isEmpty()) View.GONE else View.VISIBLE)
         paint(context, views, color, quiet = content !is WidgetContent.Show)
-        val tap = if (content is WidgetContent.Show) openNote(context, widgetId, content.noteId) else choose(context, widgetId)
+        val tap = when (content) {
+            is WidgetContent.Show -> openNote(context, widgetId, content.noteId)
+            is WidgetContent.Locked -> openNote(context, widgetId, content.noteId)
+            else -> choose(context, widgetId)
+        }
         views.setOnClickPendingIntent(android.R.id.background, tap)
         return views
     }

@@ -3,6 +3,38 @@
 Everything added, changed or removed in NoteWright, newest first.
 Versions follow major.minor.patch. 1.0.0 will be the first public release, as part of Plainwright 1.0.
 
+## [0.2.0] - 2026-12-18
+
+The app lock: NoteWright can ask for your fingerprint, face or screen lock before it shows any note.
+
+### Added
+- **Settings**, in the ⋮ menu, with the app lock. Turn on Lock with fingerprint or PIN and NoteWright asks for the
+  phone's own fingerprint, face, PIN, pattern or password when it starts, and again after it has been out of sight
+  for the time you pick: as soon as you leave, or 1, 5 or 15 minutes after (1 minute at first). Turning it on asks
+  once, so you know it works.
+- While NoteWright is locked, nothing behind the lock is drawn: not the list, a note, Settings or the widget's note
+  picker. Unlocking takes you back to where you were. A widget tap, a reminder, a shortcut or shared text opens what
+  it was for once you unlock; shared text is saved straight away, before NoteWright asks.
+- While the lock is on, Recents shows NoteWright blank and screenshots of it are blocked; note widgets keep their
+  colour but show "Locked note" instead of the note's words; reminders say only "NoteWright reminder", also those
+  already showing when you turn the lock on.
+- If the fingerprint prompt can't work on a phone, NoteWright asks for the screen lock instead.
+
+### Your notes stay safe
+- NoteWright has no PIN of its own; it uses the phone's screen lock, so there is nothing new to forget. The lock
+  never encrypts, changes or deletes notes, so a forgotten PIN can't cost you any.
+- If the phone's screen lock is removed, NoteWright has nothing to ask for: the lock screen says so, with a button
+  to open NoteWright and one to set a screen lock, and Settings shows the lock as paused until there is one again.
+  Taking away fingerprints or faces alone changes nothing: NoteWright asks for the PIN, pattern or password.
+- Backup files are not locked; Settings says to keep them somewhere private.
+
+### Permissions
+NoteWright still has no internet access. Two are new, both for the app lock, and both granted on install without
+asking:
+- **Use biometric hardware** (`USE_BIOMETRIC`) and, for Android 9, **Use fingerprint hardware** (`USE_FINGERPRINT`).
+  They let NoteWright show Android's own fingerprint and face prompt. NoteWright never sees a fingerprint or a face,
+  only whether you unlocked.
+
 ## [0.1.0] - 2026-12-16
 
 The first test release, with the same features as 0.0.6. The APK on the Releases page is signed and has a SHA-256

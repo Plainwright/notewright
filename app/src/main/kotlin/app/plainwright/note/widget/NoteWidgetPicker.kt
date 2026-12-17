@@ -3,7 +3,6 @@ package app.plainwright.note.widget
 import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
@@ -22,11 +21,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.plainwright.common.theme.PlainwrightColors
@@ -35,18 +36,21 @@ import app.plainwright.note.NoteGreen
 import app.plainwright.note.NoteWrightApp
 import app.plainwright.note.R
 import app.plainwright.note.data.Note
+import app.plainwright.note.lock.LockGate
 import app.plainwright.note.ui.EmptyState
+import app.plainwright.note.ui.LockScreen
 import app.plainwright.note.ui.NoteCard
 import app.plainwright.note.ui.NotesViewModel
 import app.plainwright.note.ui.ReadableWidth
 
 /**
  * Picks the note a Note widget shows: when the widget is placed, when it's set up again from the launcher, or when
- * its note is gone. Lists the notes as the notes list does, pinned first.
+ * its note is gone. Lists the notes as the notes list does, pinned first. With the app lock on, it asks first.
  */
-class NoteWidgetPicker : ComponentActivity() {
+class NoteWidgetPicker : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val gate = LockGate(this)
         val widgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
         // Leaving without a pick cancels: a widget being placed is then not added.
         setResult(RESULT_CANCELED, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
@@ -57,6 +61,11 @@ class NoteWidgetPicker : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             PlainwrightTheme(accent = NoteGreen, onAccent = PlainwrightColors.Ink) {
+                val locked by gate.lock.locked.collectAsState()
+                if (locked) {
+                    LockScreen(gate)
+                    return@PlainwrightTheme
+                }
                 val notes: NotesViewModel = viewModel()
                 val list by notes.list.collectAsStateWithLifecycle()
                 PickNoteScreen(
