@@ -1,0 +1,1 @@
+App lock: NoteWright can ask for your fingerprint, face or screen lock before it shows any note, and locks again after a time you pick. While it's on, Recents is blank, widgets show no note text and reminders say only "NoteWright reminder". It never encrypts notes, so a forgotten PIN can't lose them. Still no internet access.

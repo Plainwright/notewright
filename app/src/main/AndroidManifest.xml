@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- NoteWright has no internet access. Its only permissions are for reminders. -->
+<!-- NoteWright has no internet access. Its permissions are for reminders and the app lock. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- Reminders show as notifications. Android 13 and newer ask you, the first time you set a reminder. -->
@@ -9,6 +9,10 @@
     <!-- Reminders to the minute. Android 12 and 13 allow it by themselves; on 14 and newer it stays off unless you
          turn on "Alarms & reminders" for NoteWright, and reminders then come a few minutes late. Never asked. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- The app lock asks for your fingerprint or face through Android's own prompt. Never asked: Android grants
+         both on install, and neither lets NoteWright read a fingerprint. Android 9 needs the older one too. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-permission android:name="android.permission.USE_FINGERPRINT" />
 
     <application
         android:name=".NoteWrightApp"

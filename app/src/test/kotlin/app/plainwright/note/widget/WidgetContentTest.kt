@@ -27,6 +27,22 @@ class WidgetContentTest {
     }
 
     @Test
+    fun withTheLockOnANoteShowsOnlyItsColour() {
+        assertEquals(WidgetContent.Locked("n", 4), WidgetContent.of(note("Plans", "Paint", color = 4), chosen = true, locked = true))
+    }
+
+    @Test
+    fun withTheLockOnATrashedNoteHidesItsTitle() {
+        assertEquals(WidgetContent.Trashed(null), WidgetContent.of(note("Plans", "x", deletedAt = 5), chosen = true, locked = true))
+    }
+
+    @Test
+    fun withTheLockOnAWidgetWithoutANoteStillAsksForOne() {
+        assertEquals(WidgetContent.Choose, WidgetContent.of(null, chosen = false, locked = true))
+        assertEquals(WidgetContent.Gone, WidgetContent.of(null, chosen = true, locked = true))
+    }
+
+    @Test
     fun aNoteShowsItsTitleLinesAndColour() {
         assertEquals(
             WidgetContent.Show("n", "Plans", listOf(WidgetLine("Paint"), WidgetLine("Fence")), 4),

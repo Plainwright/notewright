@@ -3,11 +3,11 @@ package app.plainwright.note
 import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -15,30 +15,35 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.plainwright.common.about.AboutPlainwrightScreen
 import app.plainwright.common.theme.PlainwrightColors
 import app.plainwright.common.theme.PlainwrightTheme
 import app.plainwright.note.data.Note
 import app.plainwright.note.data.NoteKind
+import app.plainwright.note.lock.LockGate
 import app.plainwright.note.model.SharedText
 import app.plainwright.note.ui.ArchiveScreen
 import app.plainwright.note.ui.EditorScreen
 import app.plainwright.note.ui.EditorViewModel
+import app.plainwright.note.ui.LockScreen
 import app.plainwright.note.ui.NoteMessage
 import app.plainwright.note.ui.NotesHomeScreen
 import app.plainwright.note.ui.NotesViewModel
+import app.plainwright.note.ui.SettingsScreen
 import app.plainwright.note.ui.TrashScreen
 import java.util.UUID
 
 /** NoteWright's colour: green, with ink text on top of it. */
 val NoteGreen = Color(0xFF65A30D)
 
-/** Where the app is: the list, the Archive, the Trash, About, or one note ("note/<id>/<kind for a new note>"). */
+/** Where the app is: the list, the Archive, the Trash, Settings, About, or one note ("note/<id>/<kind for a new note>"). */
 private object Routes {
     const val HOME = "home"
     const val ARCHIVE = "archive"
     const val TRASH = "trash"
+    const val SETTINGS = "settings"
     const val ABOUT = "about"
 
     /** Not a screen: a note opened for text another app shared. Leaving it goes back to that app. */
@@ -49,11 +54,14 @@ private object Routes {
 /** The screen NoteWright starts on, and where leaving it goes. */
 private data class Start(val route: String, val from: String = Routes.HOME)
 
-class MainActivity : ComponentActivity() {
+/** A FragmentActivity, because the phone's fingerprint and PIN prompt is built on fragments. */
+class MainActivity : FragmentActivity() {
     private val editor: EditorViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Made first: it hides NoteWright from Recents while the lock is on, before anything is drawn.
+        val gate = LockGate(this)
         // What NoteWright was opened for: a note from a widget, a new note from a shortcut, or shared text. Only on
         // a fresh start: after a rotation the screen already shows it, and from Recents it would come twice.
         val fresh = savedInstanceState == null &&
@@ -68,6 +76,7 @@ class MainActivity : ComponentActivity() {
                 /** The list a note was opened from, where leaving the note goes back to. */
                 var noteFrom by rememberSaveable { mutableStateOf(start?.from ?: Routes.HOME) }
                 var message by remember { mutableStateOf<NoteMessage?>(null) }
+                val locked by gate.lock.locked.collectAsState()
                 /**
                  * Keeps each list's place (scroll position, search, selection) while a note is open, so leaving
                  * the note goes back to the same spot. Leaving the Archive or the Trash forgets it.
@@ -88,6 +97,8 @@ class MainActivity : ComponentActivity() {
                 }
 
                 when {
+                    // Locked: no note, list or widget picker is drawn at all until you unlock. Where you were is kept.
+                    locked -> LockScreen(gate, savedSharedText = noteFrom == Routes.SHARED && route.startsWith("note/"))
                     route == Routes.ARCHIVE -> lists.SaveableStateProvider(Routes.ARCHIVE) {
                         ArchiveScreen(
                             vm = notes,
@@ -103,6 +114,7 @@ class MainActivity : ComponentActivity() {
                     route == Routes.TRASH -> lists.SaveableStateProvider(Routes.TRASH) {
                         TrashScreen(vm = notes, onBack = { backHome(Routes.TRASH) })
                     }
+                    route == Routes.SETTINGS -> SettingsScreen(gate, onBack = { route = Routes.HOME })
                     route == Routes.ABOUT -> {
                         BackHandler { route = Routes.HOME }
                         AboutPlainwrightScreen(
@@ -149,6 +161,7 @@ class MainActivity : ComponentActivity() {
                             },
                             onArchive = { route = Routes.ARCHIVE },
                             onTrash = { route = Routes.TRASH },
+                            onSettings = { route = Routes.SETTINGS },
                             onAbout = { route = Routes.ABOUT },
                         )
                     }

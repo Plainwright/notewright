@@ -18,6 +18,7 @@
     <string name="trash">Trash</string>
     <string name="archive">Archive</string>
     <string name="about_app">About NoteWright</string>
+    <string name="settings">Settings</string>
     <string name="empty_title">No notes yet</string>
     <string name="empty_body">Tap + to write your first note or checklist. Everything stays on this phone.</string>
     <string name="no_results">Nothing matches “%1$s”</string>
@@ -156,12 +157,45 @@
     <string name="widget_gone_title">Note deleted</string>
     <string name="widget_gone_body">Tap to choose another note.</string>
     <string name="widget_trashed_body">In the Trash. Tap to choose another note.</string>
+    <!-- A note widget while the app lock is on: none of the note's words show. -->
+    <string name="widget_locked_title">Locked note</string>
+    <string name="widget_locked_body">Tap to unlock NoteWright and open it.</string>
     <!-- What tapping a note in the widget's note picker does, read out by TalkBack: "Double-tap to show on the widget". -->
     <string name="widget_pick_note">show on the widget</string>
     <string name="widget_pick_empty">Write a note in NoteWright first, then pick it here.</string>
     <!-- A made-up example note, only for the widget's preview in the launcher. -->
     <string name="widget_preview_title">Groceries</string>
     <string name="widget_preview_body">☐ Bread\n☐ Apples\n☑ Coffee</string>
+
+    <!-- App lock -->
+    <string name="lock_section">App lock</string>
+    <string name="lock_setting">Lock with fingerprint or PIN</string>
+    <string name="lock_setting_detail">Ask for this phone\'s fingerprint, face, PIN, pattern or password before showing any note.</string>
+    <string name="lock_after">Lock again</string>
+    <string name="lock_after_right_away">As soon as you leave NoteWright</string>
+    <string name="lock_after_one_minute">1 minute after you leave</string>
+    <string name="lock_after_five_minutes">5 minutes after you leave</string>
+    <string name="lock_after_fifteen_minutes">15 minutes after you leave</string>
+    <string name="lock_hides_title">While the lock is on</string>
+    <string name="lock_hides_body">Recents shows NoteWright blank, and screenshots of it are blocked. Note widgets keep their colour but show none of the note\'s words. Reminders say only “NoteWright reminder”. Text shared to NoteWright from another app is saved before it asks.</string>
+    <string name="lock_forgot_title">If you can\'t unlock</string>
+    <string name="lock_forgot_body">NoteWright has no PIN of its own: it asks for your phone\'s screen lock, so there is nothing new to forget. The lock never encrypts or changes your notes, so it can\'t lose them. If you forget your screen lock, recover it the way your phone offers. If you remove the phone\'s screen lock, NoteWright says the lock is paused and opens without asking. Backup files are not locked, so keep them somewhere private.</string>
+    <string name="lock_paused_title">The lock is paused</string>
+    <string name="lock_paused_body">This phone has no screen lock any more, so NoteWright has nothing to ask for and opens without asking. Set a PIN, pattern or password, and the lock works again.</string>
+    <string name="lock_needs_screen_lock_title">Set a screen lock first</string>
+    <string name="lock_needs_screen_lock_body">The lock uses this phone\'s screen lock. Set a PIN, pattern or password in Android\'s settings, and add a fingerprint or face there if you like, then turn the lock on here.</string>
+    <string name="lock_set_screen_lock">Set a screen lock</string>
+    <string name="lock_title">NoteWright is locked</string>
+    <string name="lock_body">Unlock with your fingerprint, face or screen lock to see your notes.</string>
+    <string name="lock_shared_saved">The text you shared is already saved as a new note.</string>
+    <string name="unlock">Unlock</string>
+    <string name="lock_no_screen_lock_title">No screen lock on this phone</string>
+    <string name="lock_no_screen_lock_body">NoteWright\'s lock asks for the phone\'s screen lock, and this phone no longer has one. Your notes are all here. Open NoteWright now, and set a screen lock to keep it locked.</string>
+    <string name="lock_open_anyway">Open NoteWright</string>
+    <string name="lock_prompt_title">Unlock NoteWright</string>
+    <string name="lock_prompt_turn_on">Turn on the lock</string>
+    <string name="lock_prompt_subtitle">Use your fingerprint, face or screen lock</string>
+    <string name="lock_cant_ask">This phone can\'t show its screen lock check. Try again.</string>
 
     <!-- Trash -->
     <string name="trash_info">Notes stay here for 30 days, then they are deleted for good.</string>

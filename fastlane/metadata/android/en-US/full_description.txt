@@ -8,10 +8,12 @@ What it does:
 * Back up all notes to one file and restore them on a new device
 * Home-screen widgets for a note and for quick add, and app-icon shortcuts for a new note or checklist
 * Share a note as text, and save text shared from other apps as a new note
+* Lock with fingerprint or PIN, using the phone's own screen lock, so notes stay hidden from Recents, widgets and reminders
 
-Permissions, only for reminders and never internet access:
+Permissions, only for reminders and the app lock, and never internet access:
 * Notifications (Android 13 and newer), asked the first time you set a reminder
 * Alarms & reminders, so reminders come on time
 * Run at startup, so reminders are set again after a restart
+* Use biometric and fingerprint hardware, so the app lock can show Android's own fingerprint and face prompt
 
 NoteWright is part of Plainwright: everyday apps with no ads, no paywalls, no trackers and no account. It is free software under the GNU General Public License v3.0, and still in development, so more features will come before version 1.0.
