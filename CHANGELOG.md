@@ -3,6 +3,24 @@
 Everything added, changed or removed in NoteWright, newest first.
 Versions follow major.minor.patch. 1.0.0 will be the first public release, as part of Plainwright 1.0.
 
+## [0.1.0] - 2026-12-16
+
+The first test release, with the same features as 0.0.6. The APK on the Releases page is signed and has a SHA-256
+checksum next to it.
+
+### Added
+- Release APKs are signed with Plainwright's own key, and each one comes with a SHA-256 checksum, so you can check
+  that the file you downloaded is the one built from this source.
+- The store listing (name, descriptions and what's new) in `fastlane/metadata/android/en-US/`, where F-Droid reads it.
+
+### Changed
+- Release APKs no longer carry the list of libraries the build tools add by default, which was encrypted so that
+  only Google could read it.
+
+### Permissions
+- No change since 0.0.6: notifications, alarms & reminders and run at startup, all for reminders. Still no
+  internet access.
+
 ## [0.0.6] - 2026-12-16
 
 Reminders: a note or checklist can remind you at a date and time.

@@ -1,0 +1,17 @@
+NoteWright is for quick notes and checklists: shopping lists, ideas, plans. It opens fast, needs no account and keeps every note on the device.
+
+What it does:
+* Text notes and checklists, in a list or a grid
+* Colours, pin, sort and search
+* An Archive, and a Trash that keeps deleted notes for 30 days
+* Reminders: a note or checklist reminds you at a date and time, also after a restart
+* Back up all notes to one file and restore them on a new device
+* Home-screen widgets for a note and for quick add, and app-icon shortcuts for a new note or checklist
+* Share a note as text, and save text shared from other apps as a new note
+
+Permissions, only for reminders and never internet access:
+* Notifications (Android 13 and newer), asked the first time you set a reminder
+* Alarms & reminders, so reminders come on time
+* Run at startup, so reminders are set again after a restart
+
+NoteWright is part of Plainwright: everyday apps with no ads, no paywalls, no trackers and no account. It is free software under the GNU General Public License v3.0, and still in development, so more features will come before version 1.0.
