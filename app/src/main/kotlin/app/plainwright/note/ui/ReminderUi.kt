@@ -4,6 +4,10 @@ import android.text.format.DateFormat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,6 +23,7 @@ import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.EditCalendar
 import androidx.compose.material.icons.outlined.NotificationsOff
+import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.AlertDialog
@@ -29,6 +34,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Surface
@@ -65,6 +71,7 @@ import app.plainwright.note.R
 import app.plainwright.note.model.QuickReminder
 import app.plainwright.note.model.ReminderDay
 import app.plainwright.note.model.ReminderTimes
+import app.plainwright.note.model.RepeatUnit
 import app.plainwright.note.model.reminderDay
 import app.plainwright.note.reminder.Reminders
 import java.time.Instant
@@ -98,10 +105,28 @@ fun reminderText(at: Long, now: Long): String {
     return stringResource(R.string.reminder_day_time, day, reminderClock(at))
 }
 
+/** "Every week", or "Doesn't repeat" for null. */
+@Composable
+fun repeatText(unit: RepeatUnit?): String = stringResource(
+    when (unit) {
+        null -> R.string.repeat_never
+        RepeatUnit.DAY -> R.string.repeat_day
+        RepeatUnit.WEEKDAY -> R.string.repeat_weekday
+        RepeatUnit.WEEK -> R.string.repeat_week
+        RepeatUnit.MONTH -> R.string.repeat_month
+        RepeatUnit.YEAR -> R.string.repeat_year
+    },
+)
+
+/** [text], such as "Tomorrow, 09:00", with how the reminder repeats after it, if it does. */
+@Composable
+fun withRepeat(text: String, unit: RepeatUnit?): String =
+    if (unit == null) text else stringResource(R.string.reminder_repeats, text, repeatText(unit))
+
 /** The note's reminder under its title: tap it to change it, × to remove it. */
 @Composable
-fun ReminderChip(at: Long, onChange: () -> Unit, onRemove: () -> Unit, modifier: Modifier = Modifier) {
-    val text = reminderText(at, System.currentTimeMillis())
+fun ReminderChip(at: Long, repeat: RepeatUnit?, onChange: () -> Unit, onRemove: () -> Unit, modifier: Modifier = Modifier) {
+    val text = withRepeat(reminderText(at, System.currentTimeMillis()), repeat)
     val changeLabel = stringResource(R.string.change_reminder)
     Surface(
         modifier = modifier,
@@ -112,6 +137,7 @@ fun ReminderChip(at: Long, onChange: () -> Unit, onRemove: () -> Unit, modifier:
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(
                 modifier = Modifier
+                    .weight(1f, fill = false)
                     .heightIn(min = 40.dp)
                     .clickable(onClickLabel = changeLabel, role = Role.Button, onClick = onChange)
                     .padding(start = 12.dp, end = 4.dp),
@@ -126,6 +152,8 @@ fun ReminderChip(at: Long, onChange: () -> Unit, onRemove: () -> Unit, modifier:
                 Spacer(Modifier.width(6.dp))
                 Text(
                     stringResource(R.string.reminder_named, text),
+                    // On a narrow phone a long one goes on over two lines, and × stays in sight.
+                    modifier = Modifier.weight(1f, fill = false).padding(vertical = 4.dp),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -143,14 +171,17 @@ fun ReminderChip(at: Long, onChange: () -> Unit, onRemove: () -> Unit, modifier:
 }
 
 /**
- * Remind me: later today, tomorrow morning, next week, or a date and time you pick. With a reminder set, it can be
+ * Remind me: later today, tomorrow morning, next week, or a date and time you pick, once or repeating. [onRepeat] changes
+ * how it repeats: at once when there is a reminder, else for the time picked next. With a reminder set, it can be
  * removed here too. Says plainly when reminders can't show, or may come late, with a way to change that.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReminderSheet(
     current: Long?,
+    repeat: RepeatUnit?,
     onPick: (Long) -> Unit,
+    onRepeat: (RepeatUnit?) -> Unit,
     onPickDate: () -> Unit,
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
@@ -163,6 +194,17 @@ fun ReminderSheet(
     val onTime = remember(checks) { Reminders.onTime(context) }
     val now = remember { System.currentTimeMillis() }
     val choices = remember(now) { ReminderTimes.choices(now) }
+    var choosingRepeat by rememberSaveable { mutableStateOf(false) }
+    if (choosingRepeat) {
+        RepeatDialog(
+            current = repeat,
+            onPick = {
+                choosingRepeat = false
+                onRepeat(it)
+            },
+            onDismiss = { choosingRepeat = false },
+        )
+    }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(bottom = 24.dp)) {
@@ -174,7 +216,7 @@ fun ReminderSheet(
             )
             if (current != null) {
                 Text(
-                    stringResource(R.string.reminder_named, reminderText(current, now)),
+                    stringResource(R.string.reminder_named, withRepeat(reminderText(current, now), repeat)),
                     modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -193,6 +235,7 @@ fun ReminderSheet(
                 SheetRow(icon, stringResource(label), detail) { onPick(choice.at) }
             }
             SheetRow(Icons.Outlined.EditCalendar, stringResource(R.string.remind_pick), null, onPickDate)
+            SheetRow(Icons.Outlined.Repeat, stringResource(R.string.repeat), repeatText(repeat)) { choosingRepeat = true }
             if (current != null) {
                 HorizontalDivider()
                 SheetRow(Icons.Outlined.NotificationsOff, stringResource(R.string.remove_reminder), null, onRemove)
@@ -209,6 +252,34 @@ fun ReminderSheet(
             }
         }
     }
+}
+
+/** How the reminder repeats. */
+@Composable
+private fun RepeatDialog(current: RepeatUnit?, onPick: (RepeatUnit?) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.repeat)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
+                (listOf(null) + RepeatUnit.entries).forEach { unit ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .selectable(selected = unit == current, role = Role.RadioButton) { onPick(unit) },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        RadioButton(selected = unit == current, onClick = null)
+                        Text(repeatText(unit), style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 @Composable

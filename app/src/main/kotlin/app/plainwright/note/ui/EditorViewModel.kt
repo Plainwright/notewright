@@ -11,12 +11,17 @@ import app.plainwright.note.data.Note
 import app.plainwright.note.data.NoteKind
 import app.plainwright.note.model.Checklist
 import app.plainwright.note.model.ChecklistItem
+import app.plainwright.note.model.ReminderTimes
+import app.plainwright.note.model.Repeat
+import app.plainwright.note.model.RepeatUnit
 import app.plainwright.note.reminder.Reminders
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
+import java.time.Instant
+import java.time.ZoneId
 import java.util.UUID
 
 /** A checklist row while it's being edited; [key] keeps focus and animation steady while text changes. */
@@ -38,6 +43,10 @@ data class EditorState(
      * never writes it, so a reminder that goes off while the note is open stays gone.
      */
     val reminderAt: Long? = null,
+    /** How the reminder repeats, or null for once. Held by the database too. */
+    val repeat: Repeat? = null,
+    /** The folder the note is in, or null. */
+    val folderId: String? = null,
     /** The note was asked for but is in the Trash (opened from a widget a moment after it was trashed). */
     val gone: Boolean = false,
 ) {
@@ -83,8 +92,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** Saves run one at a time, in order, so an older copy never overwrites a newer one. */
     private val writeLock = nw.writeLock
 
-    /** Opens note [id]. If it doesn't exist yet, starts a new note of [newKind] with that id. */
-    fun open(id: String, newKind: NoteKind) {
+    /** Opens note [id]. If it doesn't exist yet, starts a new note of [newKind] with that id, in folder [newFolder]. */
+    fun open(id: String, newKind: NoteKind, newFolder: String? = null) {
         if (state.id == id) return
         // Keep what was typed in the note open before, if another one opens without leaving it first.
         if (state.loaded) saveNow()
@@ -112,10 +121,15 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 kind = newKind,
                 items = if (newKind == NoteKind.CHECKLIST) listOf(newItem("")) else emptyList(),
                 createdAt = System.currentTimeMillis(),
+                folderId = newFolder,
             )
             reminderJob = viewModelScope.launch {
-                dao.observeReminder(id).distinctUntilChanged().collect { at ->
-                    if (state.id == id && state.loaded && state.reminderAt != at) state = state.copy(reminderAt = at)
+                dao.observeReminder(id).distinctUntilChanged().collect { reminder ->
+                    val at = reminder?.reminderAt
+                    val repeat = Repeat.parse(reminder?.reminderRepeat).takeIf { at != null }
+                    if (state.id == id && state.loaded && (state.reminderAt != at || state.repeat != repeat)) {
+                        state = state.copy(reminderAt = at, repeat = repeat)
+                    }
                 }
             }
         }
@@ -164,6 +178,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setColor(color: Int) = changeDetails { it.copy(color = color) }
 
+    fun setFolder(folderId: String?) = changeDetails { it.copy(folderId = folderId) }
+
     fun togglePinned() = changeDetails { it.copy(pinned = !it.pinned) }
 
     /** NoteWright has already asked once to show notifications; it asks only the first time a reminder is set. */
@@ -174,14 +190,24 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
 
     /**
-     * Sets the note's reminder for [at], or removes it with null. The note is saved first, so it's there to be
-     * reminded of. A note with nothing in it gets no reminder.
+     * Sets the note's reminder for [first], repeating by [unit] or just once (null), or removes it with null. The note is
+     * saved first, so it's there to be reminded of. A note with nothing in it gets no reminder.
      */
-    fun setReminder(at: Long?) {
+    fun setReminder(first: Long?, unit: RepeatUnit? = null) {
         val s = state
-        if (!s.loaded || (at != null && s.isBlank)) return
+        if (!s.loaded || (first != null && s.isBlank)) return
         saveNow()
-        state = s.copy(reminderAt = at)
+        val zone = ZoneId.systemDefault()
+        var at = first
+        var repeat: Repeat? = null
+        if (first != null && unit != null) {
+            val here = Instant.ofEpochMilli(first).atZone(zone)
+            // Every weekday, set on a Saturday, starts on Monday.
+            val day = if (unit == RepeatUnit.WEEKDAY) Repeat.weekdayOnOrAfter(here.toLocalDate()) else here.toLocalDate()
+            repeat = Repeat.starting(unit, 1, day)
+            at = ReminderTimes.at(day, here.toLocalTime(), zone)
+        }
+        state = s.copy(reminderAt = at, repeat = repeat)
         val id = s.id
         saves.launch {
             // Waits for the save just started, so a new note is in the database by now.
@@ -190,7 +216,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 if (note == null || note.deletedAt != null) {
                     false
                 } else {
-                    dao.setReminder(id, at)
+                    dao.setReminder(id, at, repeat?.encode())
                     true
                 }
             }
@@ -343,7 +369,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             val now = System.currentTimeMillis()
             // The reminder stays as the database has it; only setReminder changes it.
             dao.upsert(
-                s.toNote(updatedAt = if (words || existing == null) now else existing.updatedAt, reminderAt = existing?.reminderAt),
+                s.toNote(updatedAt = if (words || existing == null) now else existing.updatedAt)
+                    .copy(reminderAt = existing?.reminderAt, reminderRepeat = existing?.reminderRepeat),
             )
         }
         if (s.id == state.id) stored = true
@@ -367,13 +394,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         archived = archived,
         createdAt = createdAt,
         reminderAt = reminderAt,
+        repeat = Repeat.parse(reminderRepeat).takeIf { reminderAt != null },
+        folderId = folderId,
     )
 
     private fun EditorState.toNote(
         id: String = this.id,
         createdAt: Long = this.createdAt,
         updatedAt: Long,
-        reminderAt: Long? = null,
     ) = Note(
         id = id,
         kind = kind,
@@ -384,6 +412,6 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         createdAt = createdAt,
         updatedAt = updatedAt,
         archived = archived,
-        reminderAt = reminderAt,
+        folderId = folderId,
     )
 }

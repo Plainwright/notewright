@@ -3,6 +3,33 @@
 Everything added, changed or removed in NoteWright, newest first.
 Versions follow major.minor.patch. 1.0.0 will be the first public release, as part of Plainwright 1.0.
 
+## [0.3.0] - 2026-12-22
+
+Folders, and reminders that repeat.
+
+### Added
+- **Folders.** New folder in the ⋮ menu makes one. A row above your notes then shows All and each folder by name; tap one
+  to see only its notes. A note started in an open folder goes in it. Move notes with Move to folder: in an open note's
+  ⋯, or for several at once, in the ⋮ of the bar that shows how many are selected.
+- ⋯ next to the number of notes in an open folder renames or deletes it. Deleting a folder never deletes a note: they are
+  all still under All.
+- Search looks in every folder, and a note's card says which folder it is in.
+- **Repeating reminders.** Repeat in the Remind me sheet: every day, every weekday, every week, every month or every year.
+  When one goes off, the note gets its next time by itself. Ones missed while the phone was off are skipped, except the
+  last, which shows when the phone is back on. A reminder on the 31st comes on the last day of shorter months.
+- Backups hold folders and repeats. Restoring puts notes back in their folders, and never makes two folders of the same
+  name. Backups from older versions still open.
+
+### Changed
+- With notes selected, Select all moved into the bar's ⋮, to make room.
+
+### Development
+- The database moves to version 4: a table of folders, and a note's folder and repeat. Notes are kept as they are.
+- 13 new unit tests.
+
+### Permissions
+- No change since 0.2.0. Still no internet access.
+
 ## [0.2.0] - 2026-12-22
 
 The app lock: NoteWright can ask for your fingerprint, face or screen lock before it shows any note.

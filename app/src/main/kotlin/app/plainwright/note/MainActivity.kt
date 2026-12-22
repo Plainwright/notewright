@@ -48,7 +48,8 @@ private object Routes {
 
     /** Not a screen: a note opened for text another app shared. Leaving it goes back to that app. */
     const val SHARED = "shared"
-    fun note(id: String, kind: NoteKind) = "note/$id/${kind.name}"
+    /** Note [id]; if it is new, of [kind] and in [folder]. */
+    fun note(id: String, kind: NoteKind, folder: String? = null) = "note/$id/${kind.name}/${folder.orEmpty()}"
 }
 
 /** The screen NoteWright starts on, and where leaving it goes. */
@@ -125,11 +126,15 @@ class MainActivity : FragmentActivity() {
                         )
                     }
                     route.startsWith("note/") -> {
-                        val (_, id, kind) = route.split('/')
+                        val parts = route.split('/')
+                        val folders by notes.folders.collectAsState()
                         EditorScreen(
-                            noteId = id,
-                            newKind = NoteKind.valueOf(kind),
+                            noteId = parts[1],
+                            newKind = NoteKind.valueOf(parts[2]),
+                            newFolder = parts.getOrNull(3)?.ifEmpty { null },
                             vm = editor,
+                            folders = folders,
+                            onNewFolder = notes::createFolder,
                             onClose = { leaveNote() },
                             onEmptyTrashed = { trashedId, reminder ->
                                 message = NoteMessage(setOf(trashedId), NoteMessage.Kind.EMPTY_TRASHED, reminderOf(trashedId, reminder))
@@ -157,7 +162,8 @@ class MainActivity : FragmentActivity() {
                             },
                             onNew = { kind ->
                                 noteFrom = Routes.HOME
-                                route = Routes.note(UUID.randomUUID().toString(), kind)
+                                // A note started in an open folder belongs in it.
+                                route = Routes.note(UUID.randomUUID().toString(), kind, notes.folder.value)
                             },
                             onArchive = { route = Routes.ARCHIVE },
                             onTrash = { route = Routes.TRASH },
