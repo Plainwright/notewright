@@ -35,6 +35,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SettingsBackupRestore
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tune
@@ -101,6 +102,7 @@ fun NotesHomeScreen(
     onNew: (NoteKind) -> Unit,
     onArchive: () -> Unit,
     onTrash: () -> Unit,
+    onSettings: () -> Unit,
     onAbout: () -> Unit,
 ) {
     val list by vm.list.collectAsStateWithLifecycle()
@@ -242,6 +244,14 @@ fun NotesHomeScreen(
                                     },
                                 )
                                 HorizontalDivider()
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.settings)) },
+                                    leadingIcon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
+                                    onClick = {
+                                        menuOpen = false
+                                        onSettings()
+                                    },
+                                )
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.about_app)) },
                                     onClick = {

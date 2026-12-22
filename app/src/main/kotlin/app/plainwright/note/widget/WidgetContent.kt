@@ -17,8 +17,14 @@ sealed interface WidgetContent {
     /** Its note was deleted for good: tapping it picks another. */
     data object Gone : WidgetContent
 
-    /** Its note is in the Trash: tapping it picks another, and restoring the note brings it back. */
-    data class Trashed(val title: String) : WidgetContent
+    /**
+     * Its note is in the Trash: tapping it picks another, and restoring the note brings it back. The [title] is
+     * null while the app lock is on.
+     */
+    data class Trashed(val title: String?) : WidgetContent
+
+    /** The app lock is on: no words from the note, only its [color]. Tapping it unlocks NoteWright and opens the note. */
+    data class Locked(val noteId: String, val color: Int) : WidgetContent
 
     /** The note itself, in its [color]; tapping it opens the note. */
     data class Show(val noteId: String, val title: String, val lines: List<WidgetLine>, val color: Int) : WidgetContent
@@ -30,11 +36,15 @@ sealed interface WidgetContent {
         /** And at most this many letters, so the widget stays small for the launcher to draw. */
         const val MAX_CHARS = 2_000
 
-        /** The content for a widget showing [note]. [chosen] is false while the widget has no note picked. */
-        fun of(note: Note?, chosen: Boolean): WidgetContent = when {
+        /**
+         * The content for a widget showing [note]. [chosen] is false while the widget has no note picked, and
+         * [locked] is true while the app lock is on, so no note's words reach the home screen.
+         */
+        fun of(note: Note?, chosen: Boolean, locked: Boolean = false): WidgetContent = when {
             !chosen -> Choose
             note == null -> Gone
-            note.deletedAt != null -> Trashed(note.displayTitle())
+            note.deletedAt != null -> Trashed(if (locked) null else note.displayTitle())
+            locked -> Locked(note.id, note.color)
             else -> Show(note.id, title(note), lines(note), note.color)
         }
 

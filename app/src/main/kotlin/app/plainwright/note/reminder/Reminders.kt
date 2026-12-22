@@ -146,37 +146,61 @@ object Reminders {
         notify(app, note, at)
     }
 
-    private fun notify(context: Context, note: Note, at: Long) {
-        if (!canNotify(context)) return
-        val title = note.displayTitle().ifEmpty { context.getString(R.string.untitled) }
-        val text = reminderText(note)
-        // On a locked phone set to hide private content, the notification says only that a reminder is due.
-        val public = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_reminder)
-            .setColor(GREEN)
+    private fun notify(app: NoteWrightApp, note: Note, at: Long) {
+        if (!canNotify(app)) return
+        // With the app lock on, the notification never shows the note's words, on a locked phone or not.
+        val builder = if (app.settings.lockOn) {
+            hidden(app, note.id, at)
+        } else {
+            val title = note.displayTitle().ifEmpty { app.getString(R.string.untitled) }
+            val text = reminderText(note)
+            base(app, note.id, at)
+                .setContentTitle(title)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                // On a locked phone set to hide private content, the notification says only that a reminder is due.
+                .setPublicVersion(hidden(app, note.id, at).build())
+                .apply {
+                    if (text.isNotEmpty()) {
+                        setContentText(text.lineSequence().first())
+                        setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                    }
+                }
+        }
+        post(app, note.id, builder)
+    }
+
+    /**
+     * The app lock was just turned on: reminders already showing lose the note's words, and say only that a
+     * reminder is due. They still open their note.
+     */
+    fun hideTextShowing(context: Context) {
+        val manager = NotificationManagerCompat.from(context)
+        manager.activeNotifications
+            .filter { it.id == NOTIFICATION_ID && it.tag != null }
+            .forEach { post(context, it.tag, hidden(context, it.tag, it.notification.`when`).setSilent(true)) }
+    }
+
+    /** A reminder with no words from the note: "NoteWright reminder, Unlock to see the note". */
+    private fun hidden(context: Context, noteId: String, at: Long): NotificationCompat.Builder =
+        base(context, noteId, at)
             .setContentTitle(context.getString(R.string.reminder_public_title))
             .setContentText(context.getString(R.string.reminder_public_text))
-            .setWhen(at)
-            .setShowWhen(true)
-            .build()
-        val builder = NotificationCompat.Builder(context, CHANNEL)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+
+    private fun base(context: Context, noteId: String, at: Long): NotificationCompat.Builder =
+        NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_reminder)
             .setColor(GREEN)
-            .setContentTitle(title)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setPublicVersion(public)
             .setWhen(at)
             .setShowWhen(true)
-            .setContentIntent(openNote(context, note.id))
+            .setContentIntent(openNote(context, noteId))
             .setAutoCancel(true)
-        if (text.isNotEmpty()) {
-            builder.setContentText(text.lineSequence().first())
-            builder.setStyle(NotificationCompat.BigTextStyle().bigText(text))
-        }
+
+    private fun post(context: Context, noteId: String, builder: NotificationCompat.Builder) {
         try {
-            NotificationManagerCompat.from(context).notify(note.id, NOTIFICATION_ID, builder.build())
+            NotificationManagerCompat.from(context).notify(noteId, NOTIFICATION_ID, builder.build())
         } catch (e: SecurityException) {
             // Notifications were turned off a moment ago.
         }

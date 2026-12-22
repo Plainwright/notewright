@@ -35,6 +35,7 @@ writes its own code, uses its own icon and colours, and words things in its own 
 | A note you can read without opening the app: a colourable scratch pad on Evernote's home dashboard, sticky-note widgets on the phone's home screen in ColorNote (general use) | both | **Note** widget: one note on the home screen in its own colour, with its checklist ticks; tap it to open the note. Pick the note when you place the widget, or use Add to home screen in the note. It updates as you write. **0.0.5** |
 | A widget's own menu lets you open the notes list or start a new note | Evernote (in-app widgets) | The note widget opens its note; the Quick add widget starts a note or a checklist; tapping a widget whose note is gone lets you pick another. **0.0.5** |
 | Both apps appear in Android's share menu, and text shared from another app becomes a note (general use) | both | Share text or a link to NoteWright from any app: it becomes a new note, saved straight away, and Back returns to the app you came from. **0.0.5** |
+| Lock the app with a fingerprint or a passcode, and hide note text from widgets while it's locked: Evernote's passcode settings, ColorNote's master password (general use) | both | **Settings › App lock** uses the phone's own fingerprint, face or screen lock; no separate passcode to forget. Locks again as soon as you leave or after 1, 5 or 15 minutes. While it's on, Recents is blank, widgets show no note text and reminders say only "NoteWright reminder". **0.2.0** |
 | A note can remind you at a date and time: a notification with the note's title, which opens the note, and a mark on the note in the list (general use) | both | **Bell** in the note's top bar: Later today, Tomorrow morning, Next week, or a date and time you pick. The reminder shows under the title and on the note in the list; tap it to change it, × to remove it. The notification opens the note. **0.0.6** |
 
 ## What people put up with (leave it out)
@@ -70,8 +71,10 @@ These are the parts of those apps that NoteWright removes on purpose:
   kept in backups.
 - **0.1.0:** the first test release, with the same features as 0.0.6: the release APK is signed with Plainwright's
   own key and comes with a SHA-256 checksum, and the store listing is in `fastlane/`. No change to permissions.
+- **0.2.0:** the app lock: Settings in the ⋮ menu, with Lock with fingerprint or PIN, using the phone's own screen
+  lock. It locks again after a time you pick, hides NoteWright from Recents, and keeps note text off widgets and
+  reminders while it's on. It never encrypts notes, so it can't lose them; without a screen lock it says so and opens.
 - **Not yet, still to come:** a calendar and sorting by reminder time (ColorNote), repeating reminders, a widget listing recent notes (Evernote's home
-  dashboard has one), widget transparency (ColorNote's settings), hiding note text in widgets once NoteWright can be
-  locked (Evernote's passcode settings), lock with fingerprint or PIN, folders, undo and redo (Evernote's note top
+  dashboard has one), widget transparency (ColorNote's settings), locking single notes, folders, undo and redo (Evernote's note top
   bar), text formatting, a default colour for new notes and a font size setting (ColorNote's settings), more list
   views, and import from ColorNote and Evernote backups.
