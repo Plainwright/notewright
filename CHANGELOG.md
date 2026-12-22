@@ -3,7 +3,7 @@
 Everything added, changed or removed in NoteWright, newest first.
 Versions follow major.minor.patch. 1.0.0 will be the first public release, as part of Plainwright 1.0.
 
-## [0.2.0] - 2026-12-18
+## [0.2.0] - 2026-12-22
 
 The app lock: NoteWright can ask for your fingerprint, face or screen lock before it shows any note.
 
