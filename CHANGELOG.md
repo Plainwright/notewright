@@ -3,6 +3,36 @@
 Everything added, changed or removed in NoteWright, newest first.
 Versions follow major.minor.patch. 1.0.0 will be the first public release, as part of Plainwright 1.0.
 
+## [0.4.0] - 2026-12-23
+
+Undo, text that looks the way you want, notes only you can open, and your notes from Evernote.
+
+### Added
+- **Undo and Redo**, in a bar above the keyboard, for notes and checklists: typing goes back a word at a time, and pasting,
+  ticking, removing items and turning a note into a checklist go back too. Leaving the note ends it.
+- **Bold, italic, headings and lists**, in the same bar. Pick some words, or tap first and then type. Enter goes on with a
+  bulleted or numbered list and counts for you, and Enter in an empty line ends it.
+- **Lock this note**, in an open note's ⋯: it asks for your phone's fingerprint, face or PIN each time you open it. In the
+  list it shows only its title, and search, widgets and reminders don't show its words either. It works with the app lock
+  or without it.
+- **Import from Evernote**, in the ⋮ menu: pick an .enex file, which Evernote's own Export makes. Notes keep their words,
+  bold, italic, headings, lists, dates, tags and reminders still to come; a page of checkboxes becomes a checklist. They go in a
+  folder named after the notebook. Importing the same file again adds nothing twice. Pictures and other files are left out,
+  and NoteWright says how many.
+- Backups hold the formatting and which notes are locked. Backups from older versions still open, and 0.3.0 can read these.
+
+### Good to know
+- Like the app lock, locking a note guards the screen. It doesn't encrypt the note, so it can't cost you one either, and in a
+  backup file its words can be read.
+
+### Development
+- The database moves to version 5: a note's formatting, and whether it is locked. Notes are kept as they are, and their words
+  stay plain text.
+- 30 new unit tests, one of which makes 18,000 random edits and checks that no word is ever lost.
+
+### Permissions
+- No change since 0.3.0. Still no internet access.
+
 ## [0.3.0] - 2026-12-23
 
 Folders, and reminders that repeat.

@@ -76,7 +76,8 @@ These are the parts of those apps that NoteWright removes on purpose:
   reminders while it's on. It never encrypts notes, so it can't lose them; without a screen lock it says so and opens.
 - **0.3.0:** folders, in a row above the notes, and reminders that repeat every day, weekday, week, month or year. No
   change to permissions.
+- **0.4.0:** undo and redo, bold, italic, headings and lists in a bar above the keyboard, locking a single note, and import from
+  Evernote. No change to permissions.
 - **Not yet, still to come:** a calendar and sorting by reminder time (ColorNote), a widget listing recent notes (Evernote's home
-  dashboard has one), widget transparency (ColorNote's settings), locking single notes, undo and redo (Evernote's note top
-  bar), text formatting, a default colour for new notes and a font size setting (ColorNote's settings), more list
-  views, and import from ColorNote and Evernote backups.
+  dashboard has one), widget transparency (ColorNote's settings), a default colour for new notes and a font size setting (ColorNote's settings), more list
+  views, and import from ColorNote backups.

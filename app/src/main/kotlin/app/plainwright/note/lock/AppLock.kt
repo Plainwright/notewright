@@ -43,6 +43,19 @@ class AppLock(private val app: NoteWrightApp) : DefaultLifecycleObserver {
     /** Notes are hidden until you unlock. */
     val locked: StateFlow<Boolean> = _locked.asStateFlow()
 
+    private val _openNote = MutableStateFlow<String?>(null)
+
+    /** The locked note you unlocked and have open, or null. It closes when you leave it, and as the app lock does when you leave NoteWright. */
+    val openNote: StateFlow<String?> = _openNote.asStateFlow()
+
+    private val _lockedNoteShown = MutableStateFlow(false)
+
+    /** A locked note is on screen, so Recents and screenshots must not show it. */
+    val lockedNoteShown: StateFlow<Boolean> = _lockedNoteShown.asStateFlow()
+
+    /** When you last unlocked NoteWright itself. */
+    private var passedAt: Long? = null
+
     /** When NoteWright went out of sight, on a clock that only moves forward; null while it's in sight. */
     private var leftAt: Long? = null
 
@@ -52,18 +65,26 @@ class AppLock(private val app: NoteWrightApp) : DefaultLifecycleObserver {
     /** The prompt on screen is to turn the lock on, not to unlock. Kept here so it survives turning the phone. */
     var turningOn = false
 
+    /** The prompt on screen is to open this locked note. */
+    var askingFor: String? = null
+
     /** Starts watching NoteWright come into sight and leave it. */
     fun watch() = ProcessLifecycleOwner.get().lifecycle.addObserver(this)
 
     override fun onStop(owner: LifecycleOwner) {
         leftAt = SystemClock.elapsedRealtime()
-        if (_on.value && _after.value == LockAfter.RIGHT_AWAY) lock()
+        if (_after.value == LockAfter.RIGHT_AWAY) {
+            _openNote.value = null
+            if (_on.value) lock()
+        }
     }
 
     override fun onStart(owner: LifecycleOwner) {
         val left = leftAt ?: return
         leftAt = null
-        if (LockRules.lockOnReturn(_on.value, left, SystemClock.elapsedRealtime(), _after.value)) lock()
+        if (!LockRules.lockOnReturn(true, left, SystemClock.elapsedRealtime(), _after.value)) return
+        _openNote.value = null
+        if (_on.value) lock()
     }
 
     private fun lock() {
@@ -74,6 +95,24 @@ class AppLock(private val app: NoteWrightApp) : DefaultLifecycleObserver {
 
     fun unlock() {
         _locked.value = false
+    }
+
+    /** You showed you can unlock the phone, to open NoteWright. */
+    fun passed() {
+        passedAt = SystemClock.elapsedRealtime()
+        unlock()
+    }
+
+    /** You unlocked NoteWright a moment ago, so a locked note doesn't ask a second time right after. */
+    fun justPassed(): Boolean = passedAt?.let { SystemClock.elapsedRealtime() - it in 0..JUST_NOW } == true
+
+    /** Opens locked note [id], or closes the one that is open (null). */
+    fun openNote(id: String?) {
+        _openNote.value = id
+    }
+
+    fun showsLockedNote(shows: Boolean) {
+        _lockedNoteShown.value = shows
     }
 
     /** Turns the lock on, after you showed you can unlock it. Widgets and reminders stop showing note text. */
@@ -100,6 +139,8 @@ class AppLock(private val app: NoteWrightApp) : DefaultLifecycleObserver {
     }
 
     companion object {
+        private const val JUST_NOW = 10_000L
+
         /** Fingerprint or face, or the phone's PIN, pattern or password instead. Works on every Android NoteWright runs on. */
         const val AUTHENTICATORS = BIOMETRIC_WEAK or DEVICE_CREDENTIAL
 
@@ -114,7 +155,7 @@ class AppLock(private val app: NoteWrightApp) : DefaultLifecycleObserver {
 }
 
 /**
- * While the lock is on, Recents shows a blank NoteWright instead of the last screen, and screenshots and screen
+ * While the lock is on, or a locked note is open, Recents shows a blank NoteWright instead of the last screen, and screenshots and screen
  * recordings of it are blocked: notes can't be seen from outside the app without unlocking.
  */
 fun Activity.hideFromRecents(hide: Boolean) {

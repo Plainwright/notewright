@@ -43,4 +43,15 @@ data class Note(
      * version 4. Only counts while there is a [reminderAt]; a trashed note keeps it, so Undo can put the reminder back whole.
      */
     val reminderRepeat: String? = null,
+    /**
+     * Bold, italic and headings in [body], as [app.plainwright.note.model.RichText] writes them, or null for none. Added in
+     * database version 5. The words in [body] never depend on it. A checklist has none.
+     */
+    val marks: String? = null,
+    /**
+     * The note asks for the phone's fingerprint or PIN before it opens, and shows only its title anywhere else. Added in
+     * database version 5. Like the app lock, it guards the screen and doesn't encrypt the note.
+     */
+    @ColumnInfo(defaultValue = "0")
+    val locked: Boolean = false,
 )

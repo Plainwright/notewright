@@ -28,9 +28,9 @@ object Checklist {
     fun ordered(items: List<ChecklistItem>): List<ChecklistItem> =
         items.filter { !it.checked } + items.filter { it.checked }
 
-    /** Each non-empty line of a note becomes one open item. */
+    /** Each non-empty line of a note becomes one open item, without its bullet if it has one. */
     fun fromText(text: String): List<ChecklistItem> =
-        text.split('\n').map { it.trim() }.filter { it.isNotEmpty() }.map { ChecklistItem(it) }
+        text.split('\n').map { it.trim().removePrefix(RichText.BULLET.trim()).trim() }.filter { it.isNotEmpty() }.map { ChecklistItem(it) }
 
     /** The items' words, one per line, without the ticks. */
     fun toText(items: List<ChecklistItem>): String = items.joinToString("\n") { it.text }

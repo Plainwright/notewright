@@ -23,7 +23,7 @@ sealed interface WidgetContent {
      */
     data class Trashed(val title: String?) : WidgetContent
 
-    /** The app lock is on: no words from the note, only its [color]. Tapping it unlocks NoteWright and opens the note. */
+    /** The app lock is on, or the note is locked: no words from the note, only its [color]. Tapping it unlocks NoteWright and opens the note. */
     data class Locked(val noteId: String, val color: Int) : WidgetContent
 
     /** The note itself, in its [color]; tapping it opens the note. */
@@ -38,13 +38,13 @@ sealed interface WidgetContent {
 
         /**
          * The content for a widget showing [note]. [chosen] is false while the widget has no note picked, and
-         * [locked] is true while the app lock is on, so no note's words reach the home screen.
+         * [locked] is true while the app lock is on, so no note's words reach the home screen. Nor do a locked note's.
          */
         fun of(note: Note?, chosen: Boolean, locked: Boolean = false): WidgetContent = when {
             !chosen -> Choose
             note == null -> Gone
-            note.deletedAt != null -> Trashed(if (locked) null else note.displayTitle())
-            locked -> Locked(note.id, note.color)
+            note.deletedAt != null -> Trashed(if (locked || note.locked) null else note.displayTitle())
+            locked || note.locked -> Locked(note.id, note.color)
             else -> Show(note.id, title(note), lines(note), note.color)
         }
 

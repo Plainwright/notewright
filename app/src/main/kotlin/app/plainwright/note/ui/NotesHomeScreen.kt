@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.FileOpen
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Palette
@@ -42,6 +43,9 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SettingsBackupRestore
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -127,6 +131,7 @@ fun NotesHomeScreen(
     var namingFolder by rememberSaveable { mutableStateOf(false) }
     var renamingFolder by rememberSaveable { mutableStateOf<String?>(null) }
     var deletingFolder by rememberSaveable { mutableStateOf<String?>(null) }
+    var explainImport by rememberSaveable { mutableStateOf(false) }
 
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -146,6 +151,10 @@ fun NotesHomeScreen(
     val openBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.restoreBackup(uri)
     }
+    val openEvernote = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.importEvernote(uri)
+    }
+    val importing by vm.importing.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) {
         vm.backupMessages.collect { snackbar.showSnackbar(it, withDismissAction = true, duration = SnackbarDuration.Long) }
     }
@@ -262,6 +271,14 @@ fun NotesHomeScreen(
                                         menuOpen = false
                                         // Some file apps label .json files as plain text or as unknown data.
                                         pickFile { openBackup.launch(arrayOf(Backup.MIME_TYPE, "text/plain", "application/octet-stream")) }
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.import_from_evernote)) },
+                                    leadingIcon = { Icon(Icons.Outlined.FileOpen, contentDescription = null) },
+                                    onClick = {
+                                        menuOpen = false
+                                        explainImport = true
                                     },
                                 )
                                 HorizontalDivider()
@@ -392,6 +409,33 @@ fun NotesHomeScreen(
         }
     }
 
+    if (explainImport) {
+        AlertDialog(
+            onDismissRequest = { explainImport = false },
+            title = { Text(stringResource(R.string.import_from_evernote)) },
+            text = { Text(stringResource(R.string.import_how)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    explainImport = false
+                    // No file app knows .enex, so every file can be picked and NoteWright checks what it is.
+                    pickFile { openEvernote.launch(arrayOf("*/*")) }
+                }) { Text(stringResource(R.string.import_pick)) }
+            },
+            dismissButton = { TextButton(onClick = { explainImport = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    if (importing) {
+        AlertDialog(
+            onDismissRequest = {},
+            confirmButton = {},
+            text = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    CircularProgressIndicator()
+                    Text(stringResource(R.string.import_reading), style = MaterialTheme.typography.bodyLarge)
+                }
+            },
+        )
+    }
     if (showNew) {
         NewNoteSheet(
             onDismiss = { showNew = false },

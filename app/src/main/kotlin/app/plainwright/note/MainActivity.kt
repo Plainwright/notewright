@@ -133,6 +133,7 @@ class MainActivity : FragmentActivity() {
                             newKind = NoteKind.valueOf(parts[2]),
                             newFolder = parts.getOrNull(3)?.ifEmpty { null },
                             vm = editor,
+                            gate = gate,
                             folders = folders,
                             onNewFolder = notes::createFolder,
                             onClose = { leaveNote() },

@@ -2,6 +2,7 @@ package app.plainwright.note.ui
 
 import android.app.Application
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
@@ -11,6 +12,7 @@ import app.plainwright.note.R
 import app.plainwright.note.data.Folder
 import app.plainwright.note.data.Note
 import app.plainwright.note.model.Backup
+import app.plainwright.note.model.Evernote
 import app.plainwright.note.model.Folders
 import app.plainwright.note.model.ReadResult
 import app.plainwright.note.model.SortOrder
@@ -242,6 +244,74 @@ class NotesViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         _backupMessages.send(message)
+    }
+
+    private val _importing = MutableStateFlow(false)
+
+    /** An Evernote file is being read. A big one takes a while. */
+    val importing: StateFlow<Boolean> = _importing.asStateFlow()
+
+    /**
+     * Adds the notes of an Evernote export, in a folder named after the file, which Evernote names after the notebook.
+     * Notes that came in before are left alone, so importing a file again adds only what is new in it.
+     */
+    fun importEvernote(uri: Uri) {
+        if (_importing.value) return
+        _importing.value = true
+        launch {
+            val message = try {
+                importedFrom(uri)
+            } catch (e: Exception) {
+                getApplication<Application>().getString(R.string.restore_cant_open)
+            } catch (e: OutOfMemoryError) {
+                getApplication<Application>().getString(R.string.import_too_big)
+            } finally {
+                _importing.value = false
+            }
+            _backupMessages.send(message)
+        }
+    }
+
+    private suspend fun importedFrom(uri: Uri): String {
+        val app = getApplication<Application>()
+        val res = app.resources
+        val now = System.currentTimeMillis()
+        val file = withContext(Dispatchers.IO) {
+            val input = app.contentResolver.openInputStream(uri) ?: error("Can't open the file")
+            input.buffered().use { Evernote.read(it, now) }
+        } ?: return app.getString(R.string.import_not_evernote)
+        val name = Evernote.folderName(withContext(Dispatchers.IO) { fileName(uri) })
+        val added = db.withTransaction {
+            val here = dao.ids().toHashSet()
+            val new = file.notes.filter { it.id !in here }.distinctBy { it.id }
+            if (new.isNotEmpty()) {
+                val folder = dao.folders().firstOrNull { it.name.trim().equals(name, ignoreCase = true) }
+                    ?: Folder(UUID.randomUUID().toString(), name, createdAt = now, updatedAt = now).also { dao.upsertFolders(listOf(it)) }
+                new.chunked(CHUNK).forEach { part -> dao.upsertAll(part.map { it.copy(folderId = folder.id) }) }
+            }
+            new
+        }
+        if (added.any { it.reminderAt != null }) Reminders.sync(nw)
+        return listOfNotNull(
+            when {
+                file.notes.isEmpty() -> app.getString(R.string.import_empty)
+                added.isEmpty() -> app.getString(R.string.import_nothing_new)
+                else -> res.getQuantityString(R.plurals.import_added, added.size, added.size, name)
+            },
+            if (file.filesLeftOut > 0 && added.isNotEmpty()) {
+                res.getQuantityString(R.plurals.import_files_left_out, file.filesLeftOut, file.filesLeftOut)
+            } else {
+                null
+            },
+            if (file.cutShort) app.getString(R.string.import_cut_short) else null,
+        ).joinToString(" ")
+    }
+
+    private fun fileName(uri: Uri): String {
+        val resolver = getApplication<Application>().contentResolver
+        return runCatching {
+            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+        }.getOrNull().orEmpty()
     }
 
     /**
