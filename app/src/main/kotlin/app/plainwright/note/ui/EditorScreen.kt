@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.NotificationAdd
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Share
@@ -94,7 +95,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.plainwright.note.MainActivity
 import app.plainwright.note.R
+import app.plainwright.note.data.Folder
 import app.plainwright.note.data.NoteKind
+import app.plainwright.note.model.RepeatUnit
 import app.plainwright.note.reminder.Reminders
 import app.plainwright.note.widget.NoteWidgets
 import kotlinx.coroutines.launch
@@ -108,7 +111,12 @@ import kotlinx.coroutines.launch
 fun EditorScreen(
     noteId: String,
     newKind: NoteKind,
+    /** The folder a new note goes into, or null. */
+    newFolder: String?,
     vm: EditorViewModel,
+    folders: List<Folder>,
+    /** Makes a folder with this name and returns its id. */
+    onNewFolder: (String) -> String,
     onClose: () -> Unit,
     /** A saved note was emptied and left, so it went to the Trash; with the reminder it had, for Undo. */
     onEmptyTrashed: (String, Long?) -> Unit,
@@ -117,7 +125,7 @@ fun EditorScreen(
     /** The note went into the Archive (true) or came out of it (false), and the editor closed. */
     onArchived: (String, Boolean) -> Unit,
 ) {
-    LaunchedEffect(noteId) { vm.open(noteId, newKind) }
+    LaunchedEffect(noteId) { vm.open(noteId, newKind, newFolder) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.saveNow() }
 
     val state = vm.state
@@ -125,6 +133,10 @@ fun EditorScreen(
     var showReminder by rememberSaveable { mutableStateOf(false) }
     var pickingReminder by rememberSaveable { mutableStateOf(false) }
     var notificationsOff by rememberSaveable { mutableStateOf(false) }
+    /** How the reminder about to be set repeats; picked in the sheet before the time. */
+    var newRepeat by rememberSaveable { mutableStateOf<RepeatUnit?>(null) }
+    var pickingFolder by rememberSaveable { mutableStateOf(false) }
+    var namingFolder by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -140,7 +152,7 @@ fun EditorScreen(
     fun remindAt(at: Long) {
         showReminder = false
         pickingReminder = false
-        vm.setReminder(at)
+        vm.setReminder(at, newRepeat)
         if (Reminders.canNotify(context)) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !vm.askedForNotifications) {
             vm.askedForNotifications = true
@@ -152,6 +164,7 @@ fun EditorScreen(
 
     fun removeReminder() {
         val old = state.reminderAt ?: return
+        val oldRepeat = state.repeat?.unit
         showReminder = false
         vm.setReminder(null)
         scope.launch {
@@ -160,8 +173,13 @@ fun EditorScreen(
                 res.getString(R.string.undo),
                 duration = SnackbarDuration.Short,
             )
-            if (result == SnackbarResult.ActionPerformed && old > System.currentTimeMillis()) vm.setReminder(old)
+            if (result == SnackbarResult.ActionPerformed && old > System.currentTimeMillis()) vm.setReminder(old, oldRepeat)
         }
+    }
+
+    fun openReminder() {
+        newRepeat = state.repeat?.unit
+        showReminder = true
     }
 
     fun leave() {
@@ -198,11 +216,14 @@ fun EditorScreen(
                 title = {},
                 actions = {
                     val reminder = state.reminderAt
-                    IconButton(onClick = { showReminder = true }, enabled = state.loaded && !state.isBlank) {
+                    IconButton(onClick = ::openReminder, enabled = state.loaded && !state.isBlank) {
                         Icon(
                             if (reminder != null) Icons.Filled.NotificationsActive else Icons.Outlined.NotificationAdd,
                             contentDescription = if (reminder != null) {
-                                stringResource(R.string.reminder_named, reminderText(reminder, System.currentTimeMillis()))
+                                stringResource(
+                                    R.string.reminder_named,
+                                    withRepeat(reminderText(reminder, System.currentTimeMillis()), state.repeat?.unit),
+                                )
                             } else {
                                 stringResource(R.string.add_reminder)
                             },
@@ -288,7 +309,8 @@ fun EditorScreen(
                 state.reminderAt?.let { at ->
                     ReminderChip(
                         at = at,
-                        onChange = { showReminder = true },
+                        repeat = state.repeat?.unit,
+                        onChange = ::openReminder,
                         onRemove = ::removeReminder,
                         modifier = Modifier.padding(bottom = 8.dp),
                     )
@@ -399,6 +421,14 @@ fun EditorScreen(
                     vm.togglePinned()
                     showActions = false
                 }
+                val inFolder = folders.firstOrNull { it.id == state.folderId }
+                ActionRow(
+                    icon = Icons.Outlined.Folder,
+                    label = if (inFolder != null) stringResource(R.string.in_folder, inFolder.name) else stringResource(R.string.move_to_folder),
+                ) {
+                    showActions = false
+                    pickingFolder = true
+                }
                 ActionRow(
                     icon = if (state.kind == NoteKind.TEXT) Icons.Outlined.Checklist else Icons.AutoMirrored.Outlined.Notes,
                     label = stringResource(if (state.kind == NoteKind.TEXT) R.string.to_checklist else R.string.to_note),
@@ -455,7 +485,13 @@ fun EditorScreen(
     if (showReminder && state.loaded) {
         ReminderSheet(
             current = state.reminderAt,
+            repeat = newRepeat,
             onPick = ::remindAt,
+            onRepeat = { unit ->
+                newRepeat = unit
+                // With a reminder set, the change counts straight away and the sheet shows it.
+                state.reminderAt?.let { vm.setReminder(it, unit) }
+            },
             onPickDate = {
                 showReminder = false
                 pickingReminder = true
@@ -469,6 +505,30 @@ fun EditorScreen(
             current = state.reminderAt,
             onSet = ::remindAt,
             onDismiss = { pickingReminder = false },
+        )
+    }
+    if (pickingFolder && state.loaded) {
+        FolderSheet(
+            folders = folders,
+            current = state.folderId?.takeIf { id -> folders.any { it.id == id } },
+            onPick = {
+                vm.setFolder(it)
+                pickingFolder = false
+            },
+            onNew = { namingFolder = true },
+            onDismiss = { pickingFolder = false },
+        )
+    }
+    if (namingFolder && state.loaded) {
+        FolderNameDialog(
+            folders = folders,
+            current = null,
+            onSave = { name ->
+                vm.setFolder(onNewFolder(name))
+                namingFolder = false
+                pickingFolder = false
+            },
+            onDismiss = { namingFolder = false },
         )
     }
     if (notificationsOff) {

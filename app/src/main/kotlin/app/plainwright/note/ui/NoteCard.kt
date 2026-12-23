@@ -35,6 +35,7 @@ import app.plainwright.note.R
 import app.plainwright.note.data.Note
 import app.plainwright.note.data.NoteKind
 import app.plainwright.note.model.Checklist
+import app.plainwright.note.model.Repeat
 import app.plainwright.note.model.DayLabel
 import app.plainwright.note.model.dayLabel
 import app.plainwright.note.model.displayTitle
@@ -70,6 +71,8 @@ fun NoteCard(
     /** What a tap does and what a long press does, read out by TalkBack ("Double-tap to open"). */
     onClickLabel: String? = null,
     onLongClickLabel: String? = null,
+    /** The name of the folder it is in, to show at the bottom, or null to leave it out. */
+    folder: String? = null,
 ) {
     val shape = RoundedCornerShape(16.dp)
     Surface(
@@ -159,7 +162,7 @@ fun NoteCard(
 
             val reminder = note.reminderAt
             if (reminder != null) {
-                val text = reminderText(reminder, now)
+                val text = withRepeat(reminderText(reminder, now), Repeat.parse(note.reminderRepeat)?.unit)
                 val spoken = stringResource(R.string.reminder_named, text)
                 Row(
                     modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = spoken },
@@ -184,7 +187,9 @@ fun NoteCard(
 
             val date = footer ?: dayText(note.updatedAt, now)
             Text(
-                text = listOfNotNull(date, progress).joinToString("  ·  "),
+                text = listOfNotNull(date, progress, folder).joinToString("  ·  "),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

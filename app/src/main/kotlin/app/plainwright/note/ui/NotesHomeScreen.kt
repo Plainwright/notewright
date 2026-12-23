@@ -26,12 +26,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PushPin
@@ -110,6 +113,8 @@ fun NotesHomeScreen(
     val sort by vm.sort.collectAsStateWithLifecycle()
     val colorFilter by vm.colorFilter.collectAsStateWithLifecycle()
     val query by vm.query.collectAsStateWithLifecycle()
+    val folders by vm.folders.collectAsStateWithLifecycle()
+    val folder by vm.folder.collectAsStateWithLifecycle()
 
     var searching by rememberSaveable { mutableStateOf(query.isNotEmpty()) }
     var selected by rememberSaveable { mutableStateOf(emptySet<String>()) }
@@ -117,6 +122,11 @@ fun NotesHomeScreen(
     var showNew by rememberSaveable { mutableStateOf(false) }
     var showSelectionColor by rememberSaveable { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
+    // Folders: picking one for the selected notes, naming a new one (for them, or just to have it), renaming, deleting.
+    var pickingFolder by rememberSaveable { mutableStateOf(false) }
+    var namingFolder by rememberSaveable { mutableStateOf(false) }
+    var renamingFolder by rememberSaveable { mutableStateOf<String?>(null) }
+    var deletingFolder by rememberSaveable { mutableStateOf<String?>(null) }
 
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -154,6 +164,8 @@ fun NotesHomeScreen(
     }
 
     val selecting = selected.isNotEmpty()
+    // Back first leaves an open folder for all notes. Registered first, so selecting and searching go before it.
+    BackHandler(enabled = folder != null) { vm.openFolder(null) }
     BackHandler(enabled = selecting) { selected = emptySet() }
     BackHandler(enabled = !selecting && searching) {
         searching = false
@@ -173,6 +185,7 @@ fun NotesHomeScreen(
                         selected = emptySet()
                     },
                     onColor = { showSelectionColor = true },
+                    onFolder = { pickingFolder = true },
                     onArchive = {
                         val ids = selected
                         vm.setArchived(ids, true)
@@ -209,6 +222,14 @@ fun NotesHomeScreen(
                                 Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more_options))
                             }
                             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.new_folder)) },
+                                    leadingIcon = { Icon(Icons.Outlined.CreateNewFolder, contentDescription = null) },
+                                    onClick = {
+                                        menuOpen = false
+                                        namingFolder = true
+                                    },
+                                )
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.archive)) },
                                     leadingIcon = { Icon(Icons.Outlined.Archive, contentDescription = null) },
@@ -286,6 +307,7 @@ fun NotesHomeScreen(
         val now = System.currentTimeMillis()
         val grid = view == ViewMode.GRID
         val notes = current.notes
+        val folderNames = remember(folders) { folders.associate { it.id to it.name } }
         val split = query.isBlank() && notes.any { it.pinned } && notes.any { !it.pinned }
 
         // The grid adds columns when the screen is wide; the list keeps one readable column in the middle.
@@ -302,9 +324,18 @@ fun NotesHomeScreen(
                 verticalItemSpacing = 10.dp,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                // Searching looks in every folder, so the folders step aside.
+                if (folders.isNotEmpty() && !searching) {
+                    item(key = "folders", span = StaggeredGridItemSpan.FullLine) {
+                        FolderRow(folders, selected = folder, onSelect = vm::openFolder, onNew = { namingFolder = true })
+                    }
+                }
                 item(key = "header", span = StaggeredGridItemSpan.FullLine) {
                     ListHeader(
                         count = notes.size,
+                        inFolder = folder != null && !searching,
+                        onRenameFolder = { renamingFolder = folder },
+                        onDeleteFolder = { deletingFolder = folder },
                         colorFilter = colorFilter,
                         onClearColor = { vm.setColorFilter(null) },
                     )
@@ -315,10 +346,11 @@ fun NotesHomeScreen(
                             title = when {
                                 query.isNotBlank() -> stringResource(R.string.no_results, query.trim())
                                 colorFilter != null && current.total > 0 -> stringResource(R.string.no_color_notes)
+                                folder != null -> stringResource(R.string.empty_folder_title)
                                 else -> stringResource(R.string.empty_title)
                             },
                             body = if (query.isBlank() && (colorFilter == null || current.total == 0)) {
-                                stringResource(R.string.empty_body)
+                                stringResource(if (folder != null) R.string.empty_folder_body else R.string.empty_body)
                             } else {
                                 null
                             },
@@ -351,6 +383,8 @@ fun NotesHomeScreen(
                             },
                             onLongClick = { selected = selected + note.id },
                             modifier = Modifier.animateItem(),
+                            // Which folder it is in, where that isn't plain already.
+                            folder = if (folder == null || searching) folderNames[note.folderId] else null,
                         )
                     }
                 }
@@ -381,6 +415,60 @@ fun NotesHomeScreen(
             onDismiss = { showArrange = false },
         )
     }
+    if (pickingFolder && selecting) {
+        val inFolders = list?.notes?.filter { it.id in selected }?.map { it.folderId }?.distinct()
+        FolderSheet(
+            folders = folders,
+            // Notes from different folders: none is marked as theirs.
+            current = if (inFolders?.size == 1) inFolders.single() else MIXED,
+            onPick = { id ->
+                vm.setFolder(selected, id)
+                selected = emptySet()
+                pickingFolder = false
+            },
+            onNew = { namingFolder = true },
+            onDismiss = { pickingFolder = false },
+        )
+    }
+    if (namingFolder) {
+        FolderNameDialog(
+            folders = folders,
+            current = null,
+            onSave = { name ->
+                val id = vm.createFolder(name)
+                if (selecting) {
+                    vm.setFolder(selected, id)
+                    selected = emptySet()
+                } else {
+                    vm.openFolder(id)
+                }
+                namingFolder = false
+                pickingFolder = false
+            },
+            onDismiss = { namingFolder = false },
+        )
+    }
+    folders.firstOrNull { it.id == renamingFolder }?.let { target ->
+        FolderNameDialog(
+            folders = folders,
+            current = target,
+            onSave = {
+                vm.renameFolder(target.id, it)
+                renamingFolder = null
+            },
+            onDismiss = { renamingFolder = null },
+        )
+    }
+    folders.firstOrNull { it.id == deletingFolder }?.let { target ->
+        DeleteFolderDialog(
+            folder = target,
+            onDelete = {
+                vm.deleteFolder(target.id)
+                deletingFolder = null
+            },
+            onDismiss = { deletingFolder = null },
+        )
+    }
     if (showSelectionColor) {
         ModalBottomSheet(onDismissRequest = { showSelectionColor = false }) {
             Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 32.dp)) {
@@ -404,6 +492,9 @@ fun NotesHomeScreen(
     }
 }
 
+/** Stands for "more than one folder" in the folder sheet; no folder has this id. */
+private const val MIXED = "/"
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SelectionBar(
@@ -413,9 +504,11 @@ private fun SelectionBar(
     onSelectAll: () -> Unit,
     onPin: (Boolean) -> Unit,
     onColor: () -> Unit,
+    onFolder: () -> Unit,
     onArchive: () -> Unit,
     onTrash: () -> Unit,
 ) {
+    var menuOpen by remember { mutableStateOf(false) }
     TopAppBar(
         navigationIcon = {
             IconButton(onClick = onCancel) {
@@ -424,9 +517,6 @@ private fun SelectionBar(
         },
         title = { SelectedCount(count) },
         actions = {
-            IconButton(onClick = onSelectAll) {
-                Icon(Icons.Filled.SelectAll, contentDescription = stringResource(R.string.select_all))
-            }
             IconButton(onClick = { onPin(!allPinned) }) {
                 Icon(
                     Icons.Outlined.PushPin,
@@ -441,6 +531,30 @@ private fun SelectionBar(
             }
             IconButton(onClick = onTrash) {
                 Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.move_to_trash))
+            }
+            // Five buttons are what fits next to the number on a narrow phone; the rest is in here.
+            Box {
+                IconButton(onClick = { menuOpen = true }) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more_options))
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.move_to_folder)) },
+                        leadingIcon = { Icon(Icons.Outlined.Folder, contentDescription = null) },
+                        onClick = {
+                            menuOpen = false
+                            onFolder()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.select_all)) },
+                        leadingIcon = { Icon(Icons.Filled.SelectAll, contentDescription = null) },
+                        onClick = {
+                            menuOpen = false
+                            onSelectAll()
+                        },
+                    )
+                }
             }
         },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
@@ -492,7 +606,15 @@ private fun SearchBar(query: String, onQuery: (String) -> Unit, onClose: () -> U
 }
 
 @Composable
-private fun ListHeader(count: Int, colorFilter: Int?, onClearColor: () -> Unit) {
+private fun ListHeader(
+    count: Int,
+    inFolder: Boolean,
+    onRenameFolder: () -> Unit,
+    onDeleteFolder: () -> Unit,
+    colorFilter: Int?,
+    onClearColor: () -> Unit,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -517,6 +639,29 @@ private fun ListHeader(count: Int, colorFilter: Int?, onClearColor: () -> Unit) 
                     Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.show_all_colors), Modifier.size(16.dp))
                 },
             )
+        }
+        if (inFolder) {
+            Box {
+                IconButton(onClick = { menuOpen = true }) {
+                    Icon(Icons.Filled.MoreHoriz, contentDescription = stringResource(R.string.folder_options))
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.rename_folder)) },
+                        onClick = {
+                            menuOpen = false
+                            onRenameFolder()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.delete_folder)) },
+                        onClick = {
+                            menuOpen = false
+                            onDeleteFolder()
+                        },
+                    )
+                }
+            }
         }
     }
 }

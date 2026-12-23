@@ -19,6 +19,7 @@ import app.plainwright.note.data.Note
 import app.plainwright.note.data.NoteKind
 import app.plainwright.note.model.Checklist
 import app.plainwright.note.model.ReminderSchedule
+import app.plainwright.note.model.Repeat
 import app.plainwright.note.model.displayTitle
 import app.plainwright.note.model.previewText
 import kotlinx.coroutines.Job
@@ -134,15 +135,20 @@ object Reminders {
     }
 
     /**
-     * Shows note [noteId]'s reminder for [at] and clears it from the note, once: the check and the clearing happen
-     * together, under the same lock as saving a note, so the open note can't put a reminder back that went off.
+     * Shows note [noteId]'s reminder for [at] and clears it from the note, or moves it on if it repeats, once: the check
+     * and the change happen together, under the same lock as saving a note, so the open note can't put a reminder back
+     * that went off.
      */
     private suspend fun show(app: NoteWrightApp, noteId: String, at: Long) {
         val dao = app.database.notes()
+        var next: Long? = null
         val note = app.writeLock.withLock {
             val note = dao.get(noteId)
-            if (note == null || note.deletedAt != null || dao.clearReminder(noteId, at) == 0) null else note
+            if (note == null || note.deletedAt != null) return@withLock null
+            next = Repeat.parse(note.reminderRepeat)?.nextAfter(at, System.currentTimeMillis())
+            if (dao.reminderShown(noteId, at, next) == 0) null else note
         } ?: return
+        next?.let { schedule(app, noteId, it) }
         notify(app, note, at)
     }
 

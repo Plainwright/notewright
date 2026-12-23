@@ -86,6 +86,24 @@
     <string name="color_purple">Purple</string>
     <string name="color_gray">Grey</string>
 
+    <!-- Folders -->
+    <string name="all_notes">All</string>
+    <string name="new_folder">New folder</string>
+    <string name="folder_name">Folder name</string>
+    <string name="folder_exists">You already have a folder with this name</string>
+    <string name="folder_options">Folder options</string>
+    <string name="rename_folder">Rename folder</string>
+    <string name="delete_folder">Delete folder</string>
+    <string name="delete_folder_title">Delete “%1$s”?</string>
+    <string name="delete_folder_body">Only the folder goes. The notes in it are kept, and you find them under All.</string>
+    <string name="move_to_folder">Move to folder</string>
+    <!-- The folder an open note is in: "Folder: Work". Tap it to change it. -->
+    <string name="in_folder">Folder: %1$s</string>
+    <string name="no_folder">No folder</string>
+    <string name="empty_folder_title">No notes in this folder</string>
+    <string name="empty_folder_body">Tap + to write one here, or move notes in from All.</string>
+    <string name="save">Save</string>
+
     <!-- Dates -->
     <string name="today">Today</string>
     <string name="yesterday">Yesterday</string>
@@ -117,6 +135,15 @@
     <string name="reminder_named">Reminder: %1$s</string>
     <!-- When a reminder goes off: "Tomorrow, 09:00", "Wed 23 Dec, 18:00". -->
     <string name="reminder_day_time">%1$s, %2$s</string>
+    <!-- A repeating reminder: "Tomorrow, 09:00 · Every week". -->
+    <string name="reminder_repeats">%1$s · %2$s</string>
+    <string name="repeat">Repeat</string>
+    <string name="repeat_never">Doesn\'t repeat</string>
+    <string name="repeat_day">Every day</string>
+    <string name="repeat_weekday">Every weekday (Mon–Fri)</string>
+    <string name="repeat_week">Every week</string>
+    <string name="repeat_month">Every month</string>
+    <string name="repeat_year">Every year</string>
     <string name="tomorrow">Tomorrow</string>
     <string name="remind_me">Remind me</string>
     <string name="remind_later_today">Later today</string>

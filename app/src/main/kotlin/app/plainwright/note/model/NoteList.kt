@@ -27,11 +27,18 @@ fun Note.previewText(): String {
 }
 
 /**
- * The notes a list shows: the normal notes, or with [archived] the Archive; only [color] when it's set,
+ * The notes a list shows: the normal notes, or with [archived] the Archive; only those in [folder] and of [color] when set,
  * only matches for [query] when it isn't blank; pinned notes first, then in [sort] order.
- * Archived notes never show in the notes list or its search.
+ * Archived notes never show in the notes list or its search. A search looks in every folder, as you may not know which.
  */
-fun arrange(notes: List<Note>, sort: SortOrder, color: Int?, query: String, archived: Boolean = false): List<Note> {
+fun arrange(
+    notes: List<Note>,
+    sort: SortOrder,
+    color: Int?,
+    query: String,
+    archived: Boolean = false,
+    folder: String? = null,
+): List<Note> {
     val q = query.trim()
     val order: Comparator<Note> = when (sort) {
         SortOrder.CHANGED -> compareByDescending { it.updatedAt }
@@ -43,6 +50,7 @@ fun arrange(notes: List<Note>, sort: SortOrder, color: Int?, query: String, arch
     }
     return notes
         .filter { it.archived == archived && it.deletedAt == null }
+        .filter { folder == null || q.isNotEmpty() || it.folderId == folder }
         .filter { color == null || it.color == color }
         .filter { q.isEmpty() || it.title.contains(q, ignoreCase = true) || it.plainText().contains(q, ignoreCase = true) }
         .sortedWith(compareByDescending<Note> { it.pinned }.then(order))

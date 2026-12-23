@@ -5,6 +5,9 @@ import androidx.room.Query
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
+/** A note's reminder: when it rings next, and how it repeats. */
+data class NoteReminder(val reminderAt: Long?, val reminderRepeat: String?)
+
 @Dao
 interface NoteDao {
     /** Every note outside the Trash, archived ones included. */
@@ -50,20 +53,47 @@ interface NoteDao {
     @Query("SELECT id FROM notes WHERE id IN (:ids) AND reminderAt IS NOT NULL")
     suspend fun idsWithReminders(ids: List<String>): List<String>
 
-    /** Sets or removes ([at] null) a note's reminder. A note in the Trash keeps none. */
+    /** Sets or removes ([at] null) a note's reminder, and how it repeats. A note in the Trash keeps none. */
+    @Query("UPDATE notes SET reminderAt = :at, reminderRepeat = :repeat WHERE id = :id AND deletedAt IS NULL")
+    suspend fun setReminder(id: String, at: Long?, repeat: String?)
+
+    /** Puts back the reminder a note lost by going to the Trash. How it repeats is still on the note. */
     @Query("UPDATE notes SET reminderAt = :at WHERE id = :id AND deletedAt IS NULL")
-    suspend fun setReminder(id: String, at: Long?)
+    suspend fun putBackReminder(id: String, at: Long)
 
     /**
-     * Clears the reminder at [at] once it has gone off. Returns 0 when the reminder was already cleared or
-     * changed in the meantime, so one reminder never shows twice.
+     * The reminder at [at] has gone off: moves it on to [next] if it repeats, or clears it (null). Returns 0 when the
+     * reminder was already cleared or changed in the meantime, so one reminder never shows twice.
      */
-    @Query("UPDATE notes SET reminderAt = NULL WHERE id = :id AND reminderAt = :at")
-    suspend fun clearReminder(id: String, at: Long): Int
+    @Query("UPDATE notes SET reminderAt = :next WHERE id = :id AND reminderAt = :at")
+    suspend fun reminderShown(id: String, at: Long, next: Long?): Int
 
     /** The note's reminder as it changes, for the open note. */
-    @Query("SELECT reminderAt FROM notes WHERE id = :id")
-    fun observeReminder(id: String): Flow<Long?>
+    @Query("SELECT reminderAt, reminderRepeat FROM notes WHERE id = :id")
+    fun observeReminder(id: String): Flow<NoteReminder?>
+
+    @Query("SELECT * FROM folders")
+    fun observeFolders(): Flow<List<Folder>>
+
+    @Query("SELECT * FROM folders")
+    suspend fun folders(): List<Folder>
+
+    @Upsert
+    suspend fun upsertFolders(folders: List<Folder>)
+
+    @Query("UPDATE folders SET name = :name, updatedAt = :at WHERE id = :id")
+    suspend fun renameFolder(id: String, name: String, at: Long)
+
+    @Query("DELETE FROM folders WHERE id = :id")
+    suspend fun deleteFolder(id: String)
+
+    /** Takes every note, archived and trashed ones too, out of folder [id]. */
+    @Query("UPDATE notes SET folderId = NULL WHERE folderId = :id")
+    suspend fun emptyFolder(id: String)
+
+    /** Moves notes into folder [folderId], or out of any folder (null). */
+    @Query("UPDATE notes SET folderId = :folderId WHERE id IN (:ids)")
+    suspend fun setFolder(ids: List<String>, folderId: String?)
 
     @Query("UPDATE notes SET deletedAt = NULL WHERE id IN (:ids)")
     suspend fun restore(ids: List<String>)

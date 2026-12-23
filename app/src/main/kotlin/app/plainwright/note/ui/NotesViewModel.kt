@@ -8,8 +8,10 @@ import androidx.room.withTransaction
 import app.plainwright.note.BuildConfig
 import app.plainwright.note.NoteWrightApp
 import app.plainwright.note.R
+import app.plainwright.note.data.Folder
 import app.plainwright.note.data.Note
 import app.plainwright.note.model.Backup
+import app.plainwright.note.model.Folders
 import app.plainwright.note.model.ReadResult
 import app.plainwright.note.model.SortOrder
 import app.plainwright.note.model.Trash
@@ -25,6 +27,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -32,9 +35,10 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.FileNotFoundException
 import java.io.OutputStream
+import java.util.UUID
 
-/** What the notes list shows: [notes] after filters, and [total], the number of notes before them. */
-data class NotesList(val notes: List<Note>, val total: Int)
+/** What the notes list shows: [notes] after filters, and [total], the number of notes in the open [folder] before them. */
+data class NotesList(val notes: List<Note>, val total: Int, val folder: String? = null)
 
 /** The notes list, the Archive, the Trash, and backups. */
 class NotesViewModel(app: Application) : AndroidViewModel(app) {
@@ -52,10 +56,23 @@ class NotesViewModel(app: Application) : AndroidViewModel(app) {
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
 
+    private val _folder = MutableStateFlow<String?>(null)
+
+    /** The folder that is open, or null for all notes. NoteWright always starts with all of them. */
+    val folder: StateFlow<String?> = _folder.asStateFlow()
+
+    /** Every folder, by name. */
+    val folders: StateFlow<List<Folder>> =
+        dao.observeFolders().map { Folders.ordered(it) }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     /** Null until the notes have loaded, so the empty state doesn't flash. */
     val list: StateFlow<NotesList?> =
-        combine(dao.observeNotes(), _sort, _colorFilter, _query) { all, sort, color, query ->
-            NotesList(arrange(all, sort, color, query), all.count { !it.archived })
+        combine(dao.observeNotes(), _sort, _colorFilter, _query, _folder) { all, sort, color, query, folder ->
+            NotesList(
+                notes = arrange(all, sort, color, query, folder = folder),
+                total = all.count { !it.archived && (folder == null || it.folderId == folder) },
+                folder = folder,
+            )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Archived notes, in the same order as the notes list. */
@@ -88,6 +105,33 @@ class NotesViewModel(app: Application) : AndroidViewModel(app) {
         _query.value = value
     }
 
+    fun openFolder(id: String?) {
+        _folder.value = id
+    }
+
+    /** Makes a folder and returns its id straight away, so notes can be put in it. */
+    fun createFolder(name: String): String {
+        val id = UUID.randomUUID().toString()
+        val now = System.currentTimeMillis()
+        launch { dao.upsertFolders(listOf(Folder(id, name.trim(), createdAt = now, updatedAt = now))) }
+        return id
+    }
+
+    fun renameFolder(id: String, name: String) = launch { dao.renameFolder(id, name.trim(), System.currentTimeMillis()) }
+
+    /** Deletes a folder. Its notes are kept, in no folder. */
+    fun deleteFolder(id: String) {
+        if (_folder.value == id) _folder.value = null
+        launch {
+            db.withTransaction {
+                dao.emptyFolder(id)
+                dao.deleteFolder(id)
+            }
+        }
+    }
+
+    fun setFolder(ids: Set<String>, folderId: String?) = inChunks(ids) { dao.setFolder(it, folderId) }
+
     fun setPinned(ids: Set<String>, pinned: Boolean) = inChunks(ids) { dao.setPinned(it, pinned) }
 
     fun setColor(ids: Set<String>, color: Int) = inChunks(ids) { dao.setColor(it, color) }
@@ -118,7 +162,7 @@ class NotesViewModel(app: Application) : AndroidViewModel(app) {
         val back = reminders.filter { (id, at) -> id in ids && at > now }
         db.withTransaction {
             ids.chunked(CHUNK).forEach { dao.restore(it) }
-            back.forEach { (id, at) -> dao.setReminder(id, at) }
+            back.forEach { (id, at) -> dao.putBackReminder(id, at) }
         }
         val app = getApplication<Application>()
         back.forEach { (id, at) -> Reminders.schedule(app, id, at) }
@@ -146,8 +190,9 @@ class NotesViewModel(app: Application) : AndroidViewModel(app) {
         val app = getApplication<Application>()
         val message = try {
             val notes = dao.all()
+            val folders = dao.folders()
             val bytes = withContext(Dispatchers.Default) {
-                Backup.write(notes, BuildConfig.VERSION_NAME, System.currentTimeMillis()).toByteArray(Charsets.UTF_8)
+                Backup.write(notes, BuildConfig.VERSION_NAME, System.currentTimeMillis(), folders).toByteArray(Charsets.UTF_8)
             }
             withContext(Dispatchers.IO) { openForWriting(uri).use { it.write(bytes) } }
             app.resources.getQuantityString(R.plurals.backup_saved, notes.size, notes.size)
@@ -180,7 +225,10 @@ class NotesViewModel(app: Application) : AndroidViewModel(app) {
             ReadResult.Damaged -> app.getString(R.string.restore_damaged)
             is ReadResult.Ok -> try {
                 val plan = db.withTransaction {
-                    planRestore(dao.all(), result.notes).also { if (it.write.isNotEmpty()) dao.upsertAll(it.write) }
+                    planRestore(dao.all(), result.notes, phoneFolders = dao.folders(), backupFolders = result.folders).also {
+                        if (it.folders.isNotEmpty()) dao.upsertFolders(it.folders)
+                        if (it.write.isNotEmpty()) dao.upsertAll(it.write)
+                    }
                 }
                 // Restored notes may bring reminders still to come.
                 if (plan.write.isNotEmpty()) Reminders.sync(nw)

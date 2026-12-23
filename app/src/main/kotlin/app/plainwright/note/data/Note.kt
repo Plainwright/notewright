@@ -36,4 +36,11 @@ data class Note(
      * reminder has gone off, and when the note goes to the Trash. Like pinning, it doesn't change [updatedAt].
      */
     val reminderAt: Long? = null,
+    /** The [Folder] this note is in, or null for none. Added in database version 4. Moving a note doesn't change [updatedAt]. */
+    val folderId: String? = null,
+    /**
+     * How the reminder repeats, as [app.plainwright.note.model.Repeat] writes it, or null for once. Added in database
+     * version 4. Only counts while there is a [reminderAt]; a trashed note keeps it, so Undo can put the reminder back whole.
+     */
+    val reminderRepeat: String? = null,
 )
