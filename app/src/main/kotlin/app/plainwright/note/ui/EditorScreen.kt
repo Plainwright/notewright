@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -40,10 +41,13 @@ import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.NotificationAdd
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Unarchive
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -57,10 +61,13 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
@@ -89,6 +96,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -97,6 +105,9 @@ import app.plainwright.note.MainActivity
 import app.plainwright.note.R
 import app.plainwright.note.data.Folder
 import app.plainwright.note.data.NoteKind
+import app.plainwright.note.lock.AppLock
+import app.plainwright.note.lock.LockGate
+import app.plainwright.note.model.Mark
 import app.plainwright.note.model.RepeatUnit
 import app.plainwright.note.reminder.Reminders
 import app.plainwright.note.widget.NoteWidgets
@@ -114,6 +125,8 @@ fun EditorScreen(
     /** The folder a new note goes into, or null. */
     newFolder: String?,
     vm: EditorViewModel,
+    /** Asks for the fingerprint or PIN, for a locked note. */
+    gate: LockGate,
     folders: List<Folder>,
     /** Makes a folder with this name and returns its id. */
     onNewFolder: (String) -> String,
@@ -129,6 +142,19 @@ fun EditorScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.saveNow() }
 
     val state = vm.state
+    val unlockedNote by gate.lock.openNote.collectAsState()
+    /** The note is locked and hasn't been unlocked: nothing of it is drawn. */
+    val shut = state.loaded && state.locked && unlockedNote != noteId
+    val activity = LocalActivity.current
+    DisposableEffect(noteId) {
+        // Leaving the note locks it again. Turning the phone isn't leaving.
+        onDispose { if (activity?.isChangingConfigurations != true) gate.lock.openNote(null) }
+    }
+    DisposableEffect(state.loaded && state.locked) {
+        gate.lock.showsLockedNote(state.loaded && state.locked)
+        onDispose { gate.lock.showsLockedNote(false) }
+    }
+    var needsScreenLock by rememberSaveable { mutableStateOf(false) }
     var showActions by rememberSaveable { mutableStateOf(false) }
     var showReminder by rememberSaveable { mutableStateOf(false) }
     var pickingReminder by rememberSaveable { mutableStateOf(false) }
@@ -202,6 +228,11 @@ fun EditorScreen(
         context.startActivity(chooser)
     }
     val canPin = remember { NoteWidgets.canPin(context) }
+
+    if (shut) {
+        LockedNote(gate, noteId, onBack = ::leave)
+        return
+    }
 
     val background = noteBackground(state.color)
     Scaffold(
@@ -284,116 +315,118 @@ fun EditorScreen(
         // consumeWindowInsets: the keyboard's height already includes the navigation bar, so don't add it twice.
         // imePadding stays inside ReadableWidth, so the keyboard sliding in doesn't redraw the whole note.
         ReadableWidth(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), min = 20.dp) { side ->
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .imePadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = side),
-            ) {
-                PlainField(
-                    value = state.title,
-                    onValueChange = { vm.setTitle(it.lines().joinToString(" ")) },
-                    hint = stringResource(R.string.title_hint),
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold, color = textColor),
-                    imeAction = ImeAction.Next,
-                    onImeAction = {
-                        when (state.kind) {
-                            NoteKind.TEXT -> runCatching { bodyFocus.requestFocus() }
-                            NoteKind.CHECKLIST -> focusKey = state.items.firstOrNull { !it.checked }?.key
-                                ?: vm.addItem(afterKey = null)
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                )
-                state.reminderAt?.let { at ->
-                    ReminderChip(
-                        at = at,
-                        repeat = state.repeat?.unit,
-                        onChange = ::openReminder,
-                        onRemove = ::removeReminder,
-                        modifier = Modifier.padding(bottom = 8.dp),
-                    )
-                }
-
-                when (state.kind) {
-                    NoteKind.TEXT -> PlainField(
-                        value = state.body,
-                        onValueChange = vm::setBody,
-                        hint = stringResource(R.string.body_hint),
-                        style = MaterialTheme.typography.bodyLarge.copy(color = textColor),
-                        singleLine = false,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 320.dp).focusRequester(bodyFocus),
-                    )
-                    NoteKind.CHECKLIST -> {
-                        val open = state.items.filter { !it.checked }
-                        val done = state.items.filter { it.checked }
-                        // Each row is keyed by its item, so ticking or removing one item never moves the cursor,
-                        // or what you type, into another.
-                        open.forEach { item ->
-                            key(item.key) {
-                                ItemRow(
-                                    item = item,
-                                    focus = itemFocus.getOrPut(item.key) { FocusRequester() },
-                                    textColor = textColor,
-                                    onText = { text ->
-                                        // Enter splits the item, and pasted lines become one item each.
-                                        if ('\n' in text || '\r' in text) {
-                                            focusKey = vm.splitItem(item.key, text)
-                                        } else {
-                                            vm.setItemText(item.key, text)
-                                        }
-                                    },
-                                    onNext = { focusKey = vm.addItem(item.key) },
-                                    onToggle = { vm.toggleItem(item.key) },
-                                    onRemove = { vm.removeItem(item.key) },
-                                )
+            Column(Modifier.fillMaxSize().imePadding()) {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = side),
+                ) {
+                    PlainField(
+                        value = state.title,
+                        onValueChange = { vm.setTitle(it.lines().joinToString(" ")) },
+                        hint = stringResource(R.string.title_hint),
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold, color = textColor),
+                        imeAction = ImeAction.Next,
+                        onImeAction = {
+                            when (state.kind) {
+                                NoteKind.TEXT -> runCatching { bodyFocus.requestFocus() }
+                                NoteKind.CHECKLIST -> focusKey = state.items.firstOrNull { !it.checked }?.key
+                                    ?: vm.addItem(afterKey = null)
                             }
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .clickable(role = Role.Button) { focusKey = vm.addItem(open.lastOrNull()?.key) },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                Icons.Filled.Add,
-                                contentDescription = null,
-                                modifier = Modifier.padding(horizontal = 12.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                stringResource(R.string.add_item),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (done.isNotEmpty()) {
-                            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                            Text(
-                                pluralStringResource(R.plurals.ticked_count, done.size, done.size),
-                                modifier = Modifier.padding(vertical = 4.dp).semantics { heading() },
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            done.forEach { item ->
+                        },
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    )
+                    state.reminderAt?.let { at ->
+                        ReminderChip(
+                            at = at,
+                            repeat = state.repeat?.unit,
+                            onChange = ::openReminder,
+                            onRemove = ::removeReminder,
+                            modifier = Modifier.padding(bottom = 8.dp),
+                        )
+                    }
+
+                    when (state.kind) {
+                        NoteKind.TEXT -> BodyField(
+                            value = state.bodyField,
+                            marks = state.marks,
+                            onValueChange = vm::setBody,
+                            style = MaterialTheme.typography.bodyLarge.copy(color = textColor),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 320.dp).focusRequester(bodyFocus),
+                        )
+                        NoteKind.CHECKLIST -> {
+                            val open = state.items.filter { !it.checked }
+                            val done = state.items.filter { it.checked }
+                            // Each row is keyed by its item, so ticking or removing one item never moves the cursor,
+                            // or what you type, into another.
+                            open.forEach { item ->
                                 key(item.key) {
                                     ItemRow(
                                         item = item,
                                         focus = itemFocus.getOrPut(item.key) { FocusRequester() },
                                         textColor = textColor,
-                                        onText = { vm.setItemText(item.key, it.lines().joinToString(" ")) },
-                                        onNext = null,
+                                        onText = { text ->
+                                            // Enter splits the item, and pasted lines become one item each.
+                                            if ('\n' in text || '\r' in text) {
+                                                focusKey = vm.splitItem(item.key, text)
+                                            } else {
+                                                vm.setItemText(item.key, text)
+                                            }
+                                        },
+                                        onNext = { focusKey = vm.addItem(item.key) },
                                         onToggle = { vm.toggleItem(item.key) },
                                         onRemove = { vm.removeItem(item.key) },
                                     )
                                 }
                             }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clickable(role = Role.Button) { focusKey = vm.addItem(open.lastOrNull()?.key) },
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    Icons.Filled.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    stringResource(R.string.add_item),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (done.isNotEmpty()) {
+                                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                                Text(
+                                    pluralStringResource(R.plurals.ticked_count, done.size, done.size),
+                                    modifier = Modifier.padding(vertical = 4.dp).semantics { heading() },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                done.forEach { item ->
+                                    key(item.key) {
+                                        ItemRow(
+                                            item = item,
+                                            focus = itemFocus.getOrPut(item.key) { FocusRequester() },
+                                            textColor = textColor,
+                                            onText = { vm.setItemText(item.key, it.lines().joinToString(" ")) },
+                                            onNext = null,
+                                            onToggle = { vm.toggleItem(item.key) },
+                                            onRemove = { vm.removeItem(item.key) },
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(240.dp))
                         }
-                        Spacer(Modifier.height(240.dp))
                     }
                 }
+                FormatBar(vm, Modifier.padding(horizontal = (side - 20.dp).coerceAtLeast(0.dp)))
             }
         }
     }
@@ -455,6 +488,22 @@ fun EditorScreen(
                     val archive = !state.archived
                     if (vm.setArchived(archive)) onArchived(id, archive) else onClose()
                 }
+                ActionRow(
+                    icon = if (state.locked) Icons.Outlined.LockOpen else Icons.Outlined.Lock,
+                    label = stringResource(if (state.locked) R.string.unlock_note else R.string.lock_note),
+                ) {
+                    showActions = false
+                    when {
+                        state.locked -> vm.toggleLocked()
+                        !AppLock.phoneHasScreenLock(context) -> needsScreenLock = true
+                        else -> {
+                            // You are in it, so it stays open until you leave.
+                            gate.lock.openNote(state.id)
+                            vm.toggleLocked()
+                            scope.launch { snackbar.showSnackbar(res.getString(R.string.note_locked)) }
+                        }
+                    }
+                }
                 if (canPin) {
                     ActionRow(
                         Icons.AutoMirrored.Outlined.AddToHomeScreen,
@@ -480,6 +529,21 @@ fun EditorScreen(
                 }
             }
         }
+    }
+
+    if (needsScreenLock) {
+        AlertDialog(
+            onDismissRequest = { needsScreenLock = false },
+            title = { Text(stringResource(R.string.lock_needs_screen_lock_title)) },
+            text = { Text(stringResource(R.string.lock_note_needs_screen_lock)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    needsScreenLock = false
+                    gate.openScreenLockSettings()
+                }) { Text(stringResource(R.string.lock_set_screen_lock)) }
+            },
+            dismissButton = { TextButton(onClick = { needsScreenLock = false }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
 
     if (showReminder && state.loaded) {
@@ -534,6 +598,34 @@ fun EditorScreen(
     if (notificationsOff) {
         NotificationsOffDialog(onDismiss = { notificationsOff = false })
     }
+}
+
+/** The words of a text note, shown with their bold, italic and headings. */
+@Composable
+private fun BodyField(
+    value: TextFieldValue,
+    marks: List<Mark>,
+    onValueChange: (TextFieldValue) -> Unit,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+) {
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        textStyle = style,
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        visualTransformation = rememberMarksShown(marks),
+        decorationBox = { inner ->
+            Box {
+                if (value.text.isEmpty()) {
+                    Text(stringResource(R.string.body_hint), style = style.copy(color = MaterialTheme.colorScheme.onSurfaceVariant))
+                }
+                inner()
+            }
+        },
+    )
 }
 
 /** The note as plain text for other apps. */

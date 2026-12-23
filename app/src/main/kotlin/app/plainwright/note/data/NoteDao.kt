@@ -32,6 +32,10 @@ interface NoteDao {
     @Query("SELECT * FROM notes")
     suspend fun all(): List<Note>
 
+    /** The id of every note, archived and trashed ones too. */
+    @Query("SELECT id FROM notes")
+    suspend fun ids(): List<String>
+
     @Upsert
     suspend fun upsert(note: Note)
 

@@ -1,7 +1,9 @@
 NoteWright is for quick notes and checklists: shopping lists, ideas, plans. It opens fast, needs no account and keeps every note on the device.
 
 What it does:
-* Text notes and checklists, in a list or a grid
+* Text notes with bold, italic, headings and lists, and checklists, in a list or a grid
+* Undo and redo
+* Import notes from an Evernote export file
 * Colours, pin, sort and search
 * An Archive, and a Trash that keeps deleted notes for 30 days
 * Folders to keep notes apart, and search across all of them
@@ -9,7 +11,7 @@ What it does:
 * Back up all notes to one file and restore them on a new device
 * Home-screen widgets for a note and for quick add, and app-icon shortcuts for a new note or checklist
 * Share a note as text, and save text shared from other apps as a new note
-* Lock with fingerprint or PIN, using the phone's own screen lock, so notes stay hidden from Recents, widgets and reminders
+* Lock the app, or one note, with fingerprint or PIN, using the phone's own screen lock, so notes stay hidden from Recents, widgets and reminders
 
 Permissions, only for reminders and the app lock, and never internet access:
 * Notifications (Android 13 and newer), asked the first time you set a reminder

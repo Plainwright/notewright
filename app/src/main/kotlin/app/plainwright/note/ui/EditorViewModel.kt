@@ -1,19 +1,29 @@
 package app.plainwright.note.ui
 
 import android.app.Application
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.plainwright.note.NoteWrightApp
 import app.plainwright.note.data.Note
 import app.plainwright.note.data.NoteKind
+import app.plainwright.note.model.Change
 import app.plainwright.note.model.Checklist
 import app.plainwright.note.model.ChecklistItem
+import app.plainwright.note.model.EditHistory
+import app.plainwright.note.model.Edited
+import app.plainwright.note.model.Look
+import app.plainwright.note.model.LookNow
+import app.plainwright.note.model.Mark
 import app.plainwright.note.model.ReminderTimes
 import app.plainwright.note.model.Repeat
 import app.plainwright.note.model.RepeatUnit
+import app.plainwright.note.model.RichText
 import app.plainwright.note.reminder.Reminders
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -33,10 +43,17 @@ data class EditorState(
     val kind: NoteKind = NoteKind.TEXT,
     val title: String = "",
     val body: String = "",
+    /** Bold, italic and headings in [body]. */
+    val marks: List<Mark> = emptyList(),
+    /** The cursor or selection in [body], and the word the keyboard is still working on. */
+    val cursor: TextRange = TextRange.Zero,
+    val composing: TextRange? = null,
     val items: List<EditItem> = emptyList(),
     val color: Int = 0,
     val pinned: Boolean = false,
     val archived: Boolean = false,
+    /** Asks for the fingerprint or PIN before it shows. */
+    val locked: Boolean = false,
     val createdAt: Long = 0,
     /**
      * When the note's reminder goes off, or null. Shown here, but the database holds it: saving the note's words
@@ -55,6 +72,9 @@ data class EditorState(
             NoteKind.TEXT -> body.isBlank()
             NoteKind.CHECKLIST -> items.all { it.text.isBlank() }
         }
+
+    val bodyField: TextFieldValue
+        get() = TextFieldValue(body, cursor, composing)
 
     /** The body as stored: text as typed, or the checklist without its empty rows. */
     fun storedBody(): String = when (kind) {
@@ -82,6 +102,20 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     var state by mutableStateOf(EditorState())
         private set
 
+    /** Undo and Redo, for the words of the open note. Leaving the note ends them. */
+    private val history = EditHistory<EditorState> { it.title.length + it.body.length + it.items.sumOf { item -> item.text.length + 8 } + 16 }
+    var canUndo by mutableStateOf(false)
+        private set
+    var canRedo by mutableStateOf(false)
+        private set
+
+    /** Bold and italic picked with no text selected, for what is typed next; null follows the text around the cursor. */
+    private var nextLooks by mutableStateOf<Set<Look>?>(null)
+
+    /** What the formatting buttons show. */
+    val lookNow: LookNow
+        get() = RichText(state.body, state.marks).lookNow(state.cursor.min, state.cursor.max, nextLooks)
+
     private var nextKey = 0L
     private var saveJob: Job? = null
     /** Follows the open note's reminder in the database: it clears itself when it goes off. */
@@ -102,6 +136,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         wordsChanged = false
         detailsChanged = false
         stored = false
+        forgetHistory()
         state = EditorState(id = id)
         // Opening the note answers its reminder, so the notification can go.
         Reminders.dismiss(nw, listOf(id))
@@ -135,12 +170,106 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setTitle(value: String) = changeWords { it.copy(title = value) }
+    fun setTitle(value: String) {
+        if (value != state.title) changeWords(typing("title", state.title, value, value.length)) { it.copy(title = value) }
+    }
 
-    fun setBody(value: String) = changeWords { it.copy(body = value) }
+    /** Takes what the text field made of the note: new words, or only a moved cursor. */
+    fun setBody(value: TextFieldValue) {
+        val s = state
+        if (!s.loaded) return
+        if (value.text == s.body) {
+            // Moving the cursor away drops the bold or italic picked for there.
+            if (value.selection != s.cursor) nextLooks = null
+            state = s.copy(cursor = value.selection, composing = value.composition)
+            return
+        }
+        val typed = RichText(s.body, s.marks).typed(value.text, value.selection.end, nextLooks)
+        val asTyped = typed.rich.text == value.text
+        changeWords(typing("body", s.body, value.text, value.selection.end)) {
+            it.copy(
+                body = typed.rich.text,
+                marks = typed.rich.marks,
+                cursor = if (asTyped) value.selection else TextRange(typed.start, typed.end),
+                composing = value.composition.takeIf { asTyped },
+            )
+        }
+    }
+
+    /** Bold or italic for the selected text, or with none selected for what is typed next. */
+    fun toggleLook(look: Look) {
+        val s = state
+        val rich = RichText(s.body, s.marks)
+        if (s.cursor.collapsed) {
+            val now = nextLooks ?: rich.looksFor(s.cursor.start)
+            nextLooks = if (look in now) now - look else now + look
+        } else {
+            format { Edited(rich.toggle(look, s.cursor.min, s.cursor.max), s.cursor.min, s.cursor.max) }
+        }
+    }
+
+    fun toggleHeading() = format { rich ->
+        Edited(rich.toggleHeading(state.cursor.min, state.cursor.max), state.cursor.min, state.cursor.max)
+    }
+
+    fun toggleList(numbered: Boolean) = format { it.toggleList(numbered, state.cursor.min, state.cursor.max) }
+
+    private fun format(change: (RichText) -> Edited) {
+        if (!state.loaded || state.kind != NoteKind.TEXT) return
+        val edited = change(RichText(state.body, state.marks))
+        changeWords {
+            it.copy(
+                body = edited.rich.text, marks = edited.rich.marks, cursor = TextRange(edited.start, edited.end), composing = null,
+            )
+        }
+    }
+
+    fun undo() = goTo(history.undo(state))
+
+    fun redo() = goTo(history.redo(state))
+
+    /** Puts back the words of [then]. The colour, pin, folder and reminder stay as they are now. */
+    private fun goTo(then: EditorState?) {
+        if (then != null && state.loaded) {
+            nextLooks = null
+            state = state.copy(
+                kind = then.kind, title = then.title, body = then.body, marks = then.marks, cursor = then.cursor, composing = null,
+                items = then.items,
+            )
+            wordsChanged = true
+            scheduleSave()
+        }
+        showHistory()
+    }
+
+    private fun showHistory() {
+        canUndo = history.canUndo
+        canRedo = history.canRedo
+    }
+
+    private fun forgetHistory() {
+        history.clear()
+        nextLooks = null
+        showHistory()
+    }
+
+    /**
+     * Which step of Undo a keystroke belongs to: letters typed one after the other in [field] are one step up to the next
+     * word, and so are letters deleted. A paste, or Enter, is a step of its own.
+     */
+    private fun typing(field: String, old: String, new: String, cursor: Int): String? {
+        val change = Change.between(old, new, cursor)
+        if (change.inserted.length > 1 && change.end == change.start || '\n' in change.inserted) return null
+        if (change.inserted.isEmpty()) return "$field-"
+        val startsWord = !change.inserted[0].isWhitespace() && change.start > 0 && new[change.start - 1].isWhitespace()
+        if (startsWord) word++
+        return "$field+$word"
+    }
+
+    private var word = 0
 
     fun setItemText(key: Long, text: String) =
-        changeWords { s -> s.copy(items = s.items.map { if (it.key == key) it.copy(text = text) else it }) }
+        changeWords(typing("item$key", state.items.firstOrNull { it.key == key }?.text.orEmpty(), text, text.length)) { s -> s.copy(items = s.items.map { if (it.key == key) it.copy(text = text) else it }) }
 
     fun toggleItem(key: Long) =
         changeWords { s -> s.copy(items = s.items.map { if (it.key == key) it.copy(checked = !it.checked) else it }) }
@@ -179,6 +308,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun setColor(color: Int) = changeDetails { it.copy(color = color) }
 
     fun setFolder(folderId: String?) = changeDetails { it.copy(folderId = folderId) }
+
+    fun toggleLocked() = changeDetails { it.copy(locked = !it.locked) }
 
     fun togglePinned() = changeDetails { it.copy(pinned = !it.pinned) }
 
@@ -231,6 +362,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             NoteKind.TEXT -> s.copy(
                 kind = NoteKind.CHECKLIST,
                 body = "",
+                marks = emptyList(),
+                cursor = TextRange.Zero,
+                composing = null,
                 items = Checklist.fromText(s.body).map { newItem(it.text) }.ifEmpty { listOf(newItem("")) },
             )
             NoteKind.CHECKLIST -> s.copy(
@@ -325,11 +459,15 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         stored = false
         wordsChanged = false
         detailsChanged = false
+        forgetHistory()
         state = EditorState()
     }
 
-    private fun changeWords(change: (EditorState) -> EditorState) {
+    /** Changes the note's words. Changes of the same [group] close together are one step of Undo; null is always its own. */
+    private fun changeWords(group: String? = null, change: (EditorState) -> EditorState) {
         if (!state.loaded) return
+        history.changing(state, group, SystemClock.elapsedRealtime())
+        showHistory()
         state = change(state)
         wordsChanged = true
         scheduleSave()
@@ -384,6 +522,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         kind = kind,
         title = title,
         body = if (kind == NoteKind.TEXT) body else "",
+        marks = if (kind == NoteKind.TEXT) RichText.of(body, marks).marks else emptyList(),
         items = if (kind == NoteKind.CHECKLIST) {
             Checklist.parse(body).map { EditItem(nextKey++, it.text, it.checked) }.ifEmpty { listOf(newItem("")) }
         } else {
@@ -392,6 +531,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         color = color,
         pinned = pinned,
         archived = archived,
+        locked = locked,
         createdAt = createdAt,
         reminderAt = reminderAt,
         repeat = Repeat.parse(reminderRepeat).takeIf { reminderAt != null },
@@ -413,5 +553,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         updatedAt = updatedAt,
         archived = archived,
         folderId = folderId,
+        marks = if (kind == NoteKind.TEXT) RichText(body, marks).encodeMarks() else null,
+        locked = locked,
     )
 }

@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -93,7 +94,7 @@ fun NoteCard(
             val title = note.displayTitle()
             Row(verticalAlignment = Alignment.Top) {
                 Text(
-                    text = title.ifEmpty { stringResource(R.string.untitled) },
+                    text = title.ifEmpty { stringResource(if (note.locked) R.string.locked_note_title else R.string.untitled) },
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
@@ -101,6 +102,14 @@ fun NoteCard(
                     overflow = TextOverflow.Ellipsis,
                     color = if (title.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                 )
+                if (note.locked) {
+                    Icon(
+                        Icons.Outlined.Lock,
+                        contentDescription = stringResource(R.string.locked),
+                        modifier = Modifier.padding(start = 8.dp).size(16.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 when {
                     selected -> Icon(
                         Icons.Filled.CheckCircle,
@@ -118,7 +127,8 @@ fun NoteCard(
             }
 
             var progress: String? = null
-            when (note.kind) {
+            // A locked note shows its title and nothing of what is in it.
+            if (!note.locked) when (note.kind) {
                 NoteKind.TEXT -> {
                     val preview = note.previewText()
                     if (preview.isNotEmpty()) {

@@ -13,12 +13,14 @@ fun Note.plainText(): String = when (kind) {
     NoteKind.CHECKLIST -> Checklist.toText(Checklist.parse(body))
 }
 
-/** The name a note shows in lists: its title, or else its first line of text. */
-fun Note.displayTitle(): String =
-    title.trim().ifEmpty { plainText().lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty() }
+/** The name a note shows in lists: its title, or else its first line of text. A locked note shows only its title. */
+fun Note.displayTitle(): String = title.trim().ifEmpty {
+    if (locked) "" else plainText().lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
+}
 
 /** The text a list shows under the title, without repeating a first line already used as the title. */
 fun Note.previewText(): String {
+    if (locked) return ""
     val text = body.trim()
     if (title.isNotBlank()) return text
     val lines = text.lines()
@@ -29,7 +31,7 @@ fun Note.previewText(): String {
 /**
  * The notes a list shows: the normal notes, or with [archived] the Archive; only those in [folder] and of [color] when set,
  * only matches for [query] when it isn't blank; pinned notes first, then in [sort] order.
- * Archived notes never show in the notes list or its search. A search looks in every folder, as you may not know which.
+ * A locked note is found only by its title. Archived notes never show in the notes list or its search. A search looks in every folder, as you may not know which.
  */
 fun arrange(
     notes: List<Note>,
@@ -52,6 +54,6 @@ fun arrange(
         .filter { it.archived == archived && it.deletedAt == null }
         .filter { folder == null || q.isNotEmpty() || it.folderId == folder }
         .filter { color == null || it.color == color }
-        .filter { q.isEmpty() || it.title.contains(q, ignoreCase = true) || it.plainText().contains(q, ignoreCase = true) }
+        .filter { q.isEmpty() || it.title.contains(q, ignoreCase = true) || !it.locked && it.plainText().contains(q, ignoreCase = true) }
         .sortedWith(compareByDescending<Note> { it.pinned }.then(order))
 }

@@ -1,0 +1,5 @@
+New in 0.4.0:
+* Undo and redo
+* Bold, italic, headings and lists
+* Lock a single note with your fingerprint or PIN
+* Import your notes from Evernote

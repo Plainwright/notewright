@@ -100,6 +100,8 @@ object Backup {
         reminderAt = reminderAt,
         reminderRepeat = reminderRepeat.takeIf { reminderAt != null },
         folderId = folderId,
+        marks = marks,
+        locked = locked,
     )
 
     private fun BackupNote.toNote() = Note(
@@ -118,6 +120,9 @@ object Backup {
         // A rule this version doesn't know means no repeat.
         reminderRepeat = reminderRepeat.takeIf { deletedAt == null && reminderAt != null && Repeat.parse(it) != null },
         folderId = folderId?.ifBlank { null },
+        // Only marks that fit the words.
+        marks = if (kind.equals("checklist", ignoreCase = true)) null else RichText.of(body, marks).encodeMarks(),
+        locked = locked,
     )
 
     private const val MAX_COLOR = 8
@@ -211,6 +216,8 @@ fun planRestore(
                     reminderRepeat = (if (theirs != null) note else mine).reminderRepeat.takeIf { reminder != null },
                     // A backup made before folders knows none; the note then stays where it is on the phone.
                     folderId = note.folderHere() ?: mine.folderId,
+                    // A restore never opens up a note you locked on this phone.
+                    locked = note.locked || mine.locked,
                 )
                 updated++
             }
@@ -264,4 +271,8 @@ private data class BackupNote(
     val reminderRepeat: String? = null,
     /** The folder the note is in, or null. Added in NoteWright 0.3.0. */
     val folderId: String? = null,
+    /** Bold, italic and headings in a text note's body: "b0-5;i7-9;h12-20", from and up to a letter. Added in NoteWright 0.4.0. */
+    val marks: String? = null,
+    /** The note asks for the fingerprint or PIN before it opens. Its words are not encrypted here. Added in NoteWright 0.4.0. */
+    val locked: Boolean = false,
 )

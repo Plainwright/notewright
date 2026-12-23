@@ -65,6 +65,7 @@
         <item quantity="other">%d notes back in your notes</item>
     </plurals>
     <string name="undo">Undo</string>
+    <string name="redo">Redo</string>
 
     <!-- Colour, sort and view -->
     <string name="all_colors">All colours</string>
@@ -121,6 +122,11 @@
         <item quantity="other">%d ticked items</item>
     </plurals>
     <string name="note_actions">Note actions</string>
+    <string name="bold">Bold</string>
+    <string name="italic">Italic</string>
+    <string name="heading">Heading</string>
+    <string name="bullets">Bulleted list</string>
+    <string name="numbers">Numbered list</string>
     <string name="to_checklist">Turn into checklist</string>
     <string name="to_note">Turn into note</string>
     <string name="make_copy">Make a copy</string>
@@ -186,7 +192,7 @@
     <string name="widget_trashed_body">In the Trash. Tap to choose another note.</string>
     <!-- A note widget while the app lock is on: none of the note's words show. -->
     <string name="widget_locked_title">Locked note</string>
-    <string name="widget_locked_body">Tap to unlock NoteWright and open it.</string>
+    <string name="widget_locked_body">Tap to unlock it.</string>
     <!-- What tapping a note in the widget's note picker does, read out by TalkBack: "Double-tap to show on the widget". -->
     <string name="widget_pick_note">show on the widget</string>
     <string name="widget_pick_empty">Write a note in NoteWright first, then pick it here.</string>
@@ -224,6 +230,18 @@
     <string name="lock_prompt_subtitle">Use your fingerprint, face or screen lock</string>
     <string name="lock_cant_ask">This phone can\'t show its screen lock check. Try again.</string>
 
+    <!-- One locked note -->
+    <string name="lock_note">Lock this note</string>
+    <string name="unlock_note">Remove the lock</string>
+    <string name="note_locked">Locked. It asks for your fingerprint or PIN from the next time you open it.</string>
+    <string name="locked">Locked</string>
+    <string name="locked_note_title">Locked note</string>
+    <string name="locked_note_body">Unlock with your fingerprint, face or screen lock to open it.</string>
+    <string name="locked_note_no_screen_lock">A locked note asks for the phone\'s screen lock, and this phone no longer has one. Set a screen lock and the note is locked again.</string>
+    <string name="locked_note_open_anyway">Open the note</string>
+    <string name="lock_prompt_note">Unlock this note</string>
+    <string name="lock_note_needs_screen_lock">A locked note asks for this phone\'s screen lock. Set a PIN, pattern or password in Android\'s settings, then lock the note.</string>
+
     <!-- Trash -->
     <string name="trash_info">Notes stay here for 30 days, then they are deleted for good.</string>
     <string name="trash_is_empty">The Trash is empty</string>
@@ -247,6 +265,25 @@
     <!-- Archive -->
     <string name="archive_info">Archived notes stay out of your notes list and search. They are kept until you move them to the Trash.</string>
     <string name="archive_is_empty">Nothing archived</string>
+
+    <!-- Evernote -->
+    <string name="import_from_evernote">Import from Evernote</string>
+    <string name="import_how">First, on a computer: open Evernote, right-click a notebook, choose Export notebook and the ENEX format, and copy the .enex file to this phone. Then pick it here.\n\nNoteWright brings in the words, with bold, headings, lists, checkboxes, dates and tags. Pictures and other files in the notes are left out.</string>
+    <string name="import_pick">Pick the file</string>
+    <string name="import_reading">Reading the notes…</string>
+    <plurals name="import_added">
+        <item quantity="one">%1$d note added, in the folder “%2$s”.</item>
+        <item quantity="other">%1$d notes added, in the folder “%2$s”.</item>
+    </plurals>
+    <plurals name="import_files_left_out">
+        <item quantity="one">%d picture or file was left out.</item>
+        <item quantity="other">%d pictures and files were left out.</item>
+    </plurals>
+    <string name="import_nothing_new">You already have every note in that file.</string>
+    <string name="import_empty">That file has no notes in it.</string>
+    <string name="import_cut_short">The file is damaged or breaks off, so later notes in it may be missing.</string>
+    <string name="import_not_evernote">That file isn\'t an Evernote export. It should end in .enex.</string>
+    <string name="import_too_big">That file is too big for this phone\'s memory. Export fewer notes at a time.</string>
 
     <!-- Backup -->
     <string name="back_up_notes">Back up notes</string>

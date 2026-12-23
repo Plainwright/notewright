@@ -154,8 +154,8 @@ object Reminders {
 
     private fun notify(app: NoteWrightApp, note: Note, at: Long) {
         if (!canNotify(app)) return
-        // With the app lock on, the notification never shows the note's words, on a locked phone or not.
-        val builder = if (app.settings.lockOn) {
+        // With the app lock on, or for a locked note, the notification never shows the note's words, on a locked phone or not.
+        val builder = if (app.settings.lockOn || note.locked) {
             hidden(app, note.id, at)
         } else {
             val title = note.displayTitle().ifEmpty { app.getString(R.string.untitled) }
