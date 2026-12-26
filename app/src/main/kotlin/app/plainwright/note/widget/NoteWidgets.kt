@@ -117,6 +117,9 @@ object NoteWidgets {
                 val noteId = noteFor(app, widgetId)
                 val content = WidgetContent.of(noteId?.let { notes[it] }, chosen = noteId != null, locked = locked)
                 manager.updateAppWidget(widgetId, views(app, widgetId, content))
+                // Always, so a note that was just locked or swapped doesn't leave its old lines with the launcher.
+                @Suppress("DEPRECATION")
+                manager.notifyAppWidgetViewDataChanged(widgetId, R.id.widget_lines)
             }
         }
 
@@ -152,7 +155,7 @@ object NoteWidgets {
             }
             is WidgetContent.Show -> {
                 title = content.title
-                body = bodyText(content.lines)
+                body = ""
                 color = content.color
             }
         }
@@ -161,6 +164,9 @@ object NoteWidgets {
         views.setViewVisibility(R.id.widget_title, if (title.isEmpty()) View.GONE else View.VISIBLE)
         views.setTextViewText(R.id.widget_body, body)
         views.setViewVisibility(R.id.widget_body, if (body.isEmpty()) View.GONE else View.VISIBLE)
+        val scrolls = content is WidgetContent.Show && content.lines.isNotEmpty()
+        views.setViewVisibility(R.id.widget_lines, if (scrolls) View.VISIBLE else View.GONE)
+        if (content is WidgetContent.Show) fillLines(context, views, widgetId, content.noteId)
         paint(context, views, color, quiet = content !is WidgetContent.Show)
         val tap = when (content) {
             is WidgetContent.Show -> openNote(context, widgetId, content.noteId)
@@ -171,23 +177,26 @@ object NoteWidgets {
         return views
     }
 
-    /** The note's lines; checklist items get a box, ticked ones struck through, as in the note. */
-    private fun bodyText(lines: List<WidgetLine>): CharSequence {
-        val text = SpannableStringBuilder()
-        lines.forEachIndexed { i, line ->
-            if (i > 0) text.append('\n')
-            when (line.checked) {
-                null -> text.append(line.text)
-                false -> text.append("☐ ").append(line.text)
-                true -> {
-                    text.append("☑ ")
-                    val start = text.length
-                    text.append(line.text)
-                    text.setSpan(StrikethroughSpan(), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                }
-            }
+    /** One line as the widget shows it; checklist items get a box, ticked ones struck through, as in the note. */
+    fun lineText(line: WidgetLine): CharSequence = when (line.checked) {
+        null -> line.text
+        false -> "☐ ${line.text}"
+        true -> SpannableStringBuilder("☑ ").apply {
+            val start = length
+            append(line.text)
+            setSpan(StrikethroughSpan(), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-        return text
+    }
+
+    /** Hands the widget's list to [NoteWidgetService]. The address keeps Android from sharing a list between widgets. */
+    private fun fillLines(context: Context, views: RemoteViews, widgetId: Int, noteId: String) {
+        val list = Intent(context, NoteWidgetService::class.java)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+            .setData("notewright-widget-lines:$widgetId".toUri())
+        // Deprecated from Android 15 in favour of passing the whole list at once, which needs Android 12.
+        @Suppress("DEPRECATION")
+        views.setRemoteAdapter(R.id.widget_lines, list)
+        views.setPendingIntentTemplate(R.id.widget_lines, openNote(context, widgetId, noteId))
     }
 
     /**

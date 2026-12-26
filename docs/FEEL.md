@@ -78,6 +78,7 @@ These are the parts of those apps that NoteWright removes on purpose:
   change to permissions.
 - **0.4.0:** undo and redo, bold, italic, headings and lists in a bar above the keyboard, locking a single note, and import from
   Evernote. No change to permissions.
+- **0.5.0:** the Note widget scrolls, so a long note can be read on the home screen. No change to permissions.
 - **Not yet, still to come:** a calendar and sorting by reminder time (ColorNote), a widget listing recent notes (Evernote's home
   dashboard has one), widget transparency (ColorNote's settings), a default colour for new notes and a font size setting (ColorNote's settings), more list
   views, and import from ColorNote backups.

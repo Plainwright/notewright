@@ -83,6 +83,21 @@ class WidgetContentTest {
 
         val wide = WidgetContent.of(note("Wide", "x".repeat(50_000)), chosen = true) as WidgetContent.Show
         assertEquals(1, wide.lines.size)
-        assertTrue(wide.lines.sumOf { it.text.length } <= WidgetContent.MAX_CHARS)
+        assertEquals(WidgetContent.MAX_LINE_CHARS, wide.lines.single().text.length)
+
+        val heavy = WidgetContent.of(note("Heavy", List(100) { "y".repeat(1_000) }.joinToString("\n")), chosen = true)
+        assertTrue((heavy as WidgetContent.Show).lines.sumOf { it.text.length } <= WidgetContent.MAX_CHARS + 1_000)
+    }
+
+    @Test
+    fun aLongChecklistKeepsAllItsItemsToScrollThrough() {
+        val list = note("Shop", (1..120).joinToString("\n") { "[ ] item $it" }, kind = NoteKind.CHECKLIST)
+        assertEquals(120, (WidgetContent.of(list, chosen = true) as WidgetContent.Show).lines.size)
+    }
+
+    @Test
+    fun aLockedNoteGivesTheWidgetNoLines() {
+        val secret = note("Gifts", "[ ] Scarf", kind = NoteKind.CHECKLIST).copy(locked = true)
+        assertEquals(WidgetContent.Locked("n", 0), WidgetContent.of(secret, chosen = true))
     }
 }
