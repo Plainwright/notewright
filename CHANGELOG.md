@@ -3,6 +3,26 @@
 Everything added, changed or removed in NoteWright, newest first.
 Versions follow major.minor.patch. 1.0.0 will be the first public release, as part of Plainwright 1.0.
 
+## [0.5.0] - 2026-12-26
+
+Read a whole note on your home screen, in a smaller app.
+
+### Added
+- **Note widgets scroll.** A long note or checklist on the home screen can be read to the end, up to 200 lines, without opening it.
+  With the app lock on, or for a locked note, the widget still shows none of its words.
+- **Check for a new version**, in About Plainwright: opens this app's page on plainwright.app in your browser, where the newest
+  version and its download are. NoteWright itself still never goes online.
+- **Downloads for the other apps**, in the same place: each Plainwright app you can already get has a Download button.
+
+### Changed
+- **A smaller download**: about 2.1 MB instead of 3.8 MB. The code in the APK is compressed now; nothing was taken out.
+
+### Development
+- The Note widget's lines come from `NoteWidgetService`, which only the phone's widget host may connect to.
+
+### Permissions
+- No change since 0.4.0. Still no internet access.
+
 ## [0.4.0] - 2026-12-23
 
 Undo, text that looks the way you want, notes only you can open, and your notes from Evernote.

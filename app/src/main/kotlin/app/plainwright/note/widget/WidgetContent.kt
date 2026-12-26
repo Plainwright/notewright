@@ -30,11 +30,14 @@ sealed interface WidgetContent {
     data class Show(val noteId: String, val title: String, val lines: List<WidgetLine>, val color: Int) : WidgetContent
 
     companion object {
-        /** A widget shows at most this many lines; a home screen has no room for more. */
-        const val MAX_LINES = 40
+        /** A widget scrolls through at most this many lines; the rest is one tap away in the note. */
+        const val MAX_LINES = 200
 
-        /** And at most this many letters, so the widget stays small for the launcher to draw. */
-        const val MAX_CHARS = 2_000
+        /** And at most this many letters. */
+        const val MAX_CHARS = 20_000
+
+        /** One line holds at most this many, so it stays small for the launcher to draw. */
+        const val MAX_LINE_CHARS = 2_000
 
         /**
          * The content for a widget showing [note]. [chosen] is false while the widget has no note picked, and
@@ -66,7 +69,7 @@ sealed interface WidgetContent {
                 val fits = chars < MAX_CHARS
                 chars += line.text.length + 1
                 fits
-            }.map { if (it.text.length > MAX_CHARS) it.copy(text = it.text.take(MAX_CHARS)) else it }
+            }.map { if (it.text.length > MAX_LINE_CHARS) it.copy(text = it.text.take(MAX_LINE_CHARS)) else it }
         }
     }
 }

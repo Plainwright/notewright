@@ -1,0 +1,4 @@
+New in 0.5.0:
+* Note widgets scroll, so you can read a long note on the home screen
+* A smaller download
+* Check for a new version, in About

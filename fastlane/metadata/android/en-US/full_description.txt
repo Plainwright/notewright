@@ -9,7 +9,7 @@ What it does:
 * Folders to keep notes apart, and search across all of them
 * Reminders: a note or checklist reminds you at a date and time, once or every day, weekday, week, month or year, also after a restart
 * Back up all notes to one file and restore them on a new device
-* Home-screen widgets for a note and for quick add, and app-icon shortcuts for a new note or checklist
+* Home-screen widgets for a note, which scrolls, and for quick add, and app-icon shortcuts for a new note or checklist
 * Share a note as text, and save text shared from other apps as a new note
 * Lock the app, or one note, with fingerprint or PIN, using the phone's own screen lock, so notes stay hidden from Recents, widgets and reminders
 

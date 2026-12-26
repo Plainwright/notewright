@@ -4,7 +4,7 @@
 
 A free, open-source notes and checklists app for Android, part of [Plainwright](https://plainwright.app): everyday apps with no ads, no paywalls and no account.
 
-> **Status: in development, version 0.4.0.** Test releases are signed APKs on the [Releases](https://github.com/Plainwright/notewright/releases) page. Notes with bold, italic, headings and lists, checklists, undo and redo, folders, colours, search, the Archive, the Trash, backup files, home-screen widgets, sharing, reminders that can repeat, locking the app or one note, and importing from Evernote work. The features below are the plan for Plainwright 1.0 and may change before release.
+> **Status: in development, version 0.5.0.** Test releases are signed APKs on the [Releases](https://github.com/Plainwright/notewright/releases) page. Notes with bold, italic, headings and lists, checklists, undo and redo, folders, colours, search, the Archive, the Trash, backup files, home-screen widgets that scroll, sharing, reminders that can repeat, locking the app or one note, and importing from Evernote work. The features below are the plan for Plainwright 1.0 and may change before release.
 > To hear when it's out, join the list at [plainwright.app](https://plainwright.app/#join).
 
 NoteWright is for quick notes and checklists: shopping lists, ideas, phone numbers, plans. It opens fast, needs no account and keeps every note on your phone.
